@@ -83,3 +83,18 @@ window#waybar {
     font-style: italic;
     color: #ffcc00;
 }
+
+/* Explicit menu colors, ensure readability */
+menu {
+   background-color: gray;
+}
+
+menuitem {
+   background-color: gray;
+   color: white;
+}
+
+menuitem:hover {
+   background-color: blue;
+   color: white;
+}
