@@ -1317,11 +1317,15 @@ cow_view_fullscreen(struct cow_view *view)
 		    view->output->river_output);
 		river_window_v1_inform_fullscreen(view->river_window);
 	} else {
-		/* Skip river's fullscreen request so the window stays
+		/*
+		 * Skip river's fullscreen request so the window stays
 		 * in scene.layers.wm and cow's stack order applies.
-		 * inform_fullscreen() is still safe to send (it just
-		 * tells the client) but is omitted for symmetry with
-		 * the missing exit_fullscreen on exit. */
+		 * Also tell the client it is NOT fullscreen, even
+		 * though we sized it to the output: that suppresses
+		 * client-side fullscreen UI behaviour (e.g. Firefox
+		 * auto-hiding its toolbar / URL bar).
+		 */
+		river_window_v1_inform_not_fullscreen(view->river_window);
 	}
 	view->fullscreen	= true;
 	view->fullscreen_pinned = pin;
