@@ -64,6 +64,14 @@ struct cow_desk;
 #define COW_CFG_MAX_LAYER 16
 
 /*
+ * When false (default) fullscreen windows are placed in river's
+ * dedicated fullscreen scene tree, above every other window.  When
+ * true cow keeps the fullscreen window in the normal layer so other
+ * windows can be raised over it.
+ */
+#define COW_CFG_DEFAULT_RAISE_OVER_FULLSCREEN false
+
+/*
  * Border style enum (carried from original cow).
  */
 enum cow_border_style {
@@ -300,6 +308,9 @@ struct cow_config {
 
 	/* Raise on focus: raise window when focused (default: on) */
 	bool raise_on_focus;
+
+	/* Allow non-fullscreen windows to raise over fullscreen ones. */
+	bool raise_over_fullscreen;
 
 	/*
 	 * Layer assigned to newly mapped windows.  Existing windows are

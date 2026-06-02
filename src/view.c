@@ -1310,11 +1310,22 @@ cow_view_fullscreen(struct cow_view *view)
 	view->vy = 0;
 	river_window_v1_propose_dimensions(view->river_window,
 	    view->output->width, view->output->height);
-	river_window_v1_fullscreen(view->river_window,
-	    view->output->river_output);
-	river_window_v1_inform_fullscreen(view->river_window);
-	view->fullscreen = true;
-	view->use_ssd	 = false;
+
+	bool pin = !(cow_config != NULL && cow_config->raise_over_fullscreen);
+	if (pin) {
+		river_window_v1_fullscreen(view->river_window,
+		    view->output->river_output);
+		river_window_v1_inform_fullscreen(view->river_window);
+	} else {
+		/* Skip river's fullscreen request so the window stays
+		 * in scene.layers.wm and cow's stack order applies.
+		 * inform_fullscreen() is still safe to send (it just
+		 * tells the client) but is omitted for symmetry with
+		 * the missing exit_fullscreen on exit. */
+	}
+	view->fullscreen	= true;
+	view->fullscreen_pinned = pin;
+	view->use_ssd		= false;
 }
 
 void
@@ -1337,10 +1348,13 @@ cow_view_exit_fullscreen(struct cow_view *view)
 	}
 	river_window_v1_propose_dimensions(view->river_window,
 	    view->saved_width, view->saved_height);
-	river_window_v1_exit_fullscreen(view->river_window);
-	river_window_v1_inform_not_fullscreen(view->river_window);
-	view->fullscreen = false;
-	view->use_ssd	 = true;
+	if (view->fullscreen_pinned) {
+		river_window_v1_exit_fullscreen(view->river_window);
+		river_window_v1_inform_not_fullscreen(view->river_window);
+	}
+	view->fullscreen	= false;
+	view->fullscreen_pinned = false;
+	view->use_ssd		= true;
 }
 
 /* ================================================================

@@ -216,6 +216,10 @@ struct cow_view {
 	bool configured; /* true after first propose_dimensions */
 	bool use_ssd;	 /* true if we want server-side decorations */
 	bool fullscreen;
+	bool fullscreen_pinned; /* true: river-side fullscreen (always on
+				 * top); false: cow-managed (raise-over
+				 * allowed).  Latched at enter time from
+				 * cow_config->raise_over_fullscreen. */
 	/*
 	 * Per-axis maximised state.  maximized is the OR of the two
 	 * and is the field every non-maximise call site already reads
