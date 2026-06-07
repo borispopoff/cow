@@ -1,0 +1,46 @@
+FROM alpine:edge
+
+
+RUN apk update -q && \
+	apk -q upgrade && \
+	apk -q add \
+	    build-base \
+	    eudev-dev \
+	    expat-dev \
+	    git \
+	    hwdata-dev \
+	    libdisplay-info-dev \
+	    libevdev-dev \
+	    libffi-dev \
+	    libinput-dev \
+	    libseat-dev \
+	    libxkbcommon-dev \
+	    mesa-dev \
+	    meson \
+	    reuse \
+	    scdoc \
+	    tar \
+	    wayland-dev \
+	    wayland-protocols \
+	    wget \
+	    xcb-util-image-dev \
+	    xcb-util-renderutil-dev \
+	    xcb-util-wm-dev pixman-dev \
+	    xwayland-dev \
+	    xz
+
+RUN mkdir /sources
+ADD https://codeberg.org/river/river.git /sources/river
+ADD https://gitlab.freedesktop.org/wlroots/wlroots.git#0.20.0 /sources/wlroots
+ADD --unpack=true https://github.com/ifreund/zig-tarball-mirror/releases/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz /sources/zig
+
+RUN cd /sources/wlroots && \ 
+      meson setup build --auto-features=enabled -Drenderers=gles2 \
+            -Dcolor-management=disabled -Dlibliftoff=disabled \
+            -Dexamples=false -Dwerror=false -Db_ndebug=false \
+            -Dxcb-errors=disabled --prefix /usr && \
+      meson install -C build && \
+      mv /sources/zig/zig-x86_64-linux-0.16.0/zig /usr/bin && \
+      mv /sources/zig/zig-x86_64-linux-0.16.0/lib /usr/lib/zig && \
+      cd /sources/river && \
+      zig build -Dxwayland -Doptimize=ReleaseSafe --prefix /usr install
