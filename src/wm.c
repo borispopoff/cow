@@ -59,6 +59,7 @@
 #include "river-xkb-bindings-v1-client-protocol.h"
 
 #define GHOST_RADIUS 24
+#define COW_TITLEBAR_BUTTON_RELEASE_SLOP 6
 
 struct cow_wm cow_wm;
 
@@ -426,29 +427,36 @@ titlebar_button_visible(const struct cow_titlebar_config *tb, int idx)
 		tb->buttons[idx].image != NULL);
 }
 
-static int
-titlebar_button_at(struct cow_view *view, int lx, int ly)
+static bool
+titlebar_button_box(struct cow_view *view, int wanted, struct cow_box *box)
 {
 	static const int left_order[] = { 1, 3, 5, 7, 9 };
 	static const int right_order[] = { 0, 2, 4, 6, 8 };
 	int tt = view->dec.title_thickness;
 	int bw = view->dec.border_width;
 
-	if (!cow_titlebar_hit(view, lx, ly))
-		return (-1);
+	if (tt <= 0 || !titlebar_button_visible(&view->cfg.titlebar, wanted))
+		return (false);
 
 	struct cow_box tbr = cow_titlebar_squeezed_rect(view);
-	int	       l   = tbr.x - bw;
-	int	       r   = l + tbr.width;
+	if (tbr.width <= 0 || tbr.height <= 0)
+		return (false);
+
+	int l = tbr.x - bw;
+	int r = l + tbr.width;
+	int y = tbr.y - bw - tt;
 
 	int pos = 0;
 	for (size_t i = 0; i < sizeof left_order / sizeof left_order[0]; i++) {
 		int idx = left_order[i];
 		if (!titlebar_button_visible(&view->cfg.titlebar, idx))
 			continue;
-		int x = l + pos++ * tt;
-		if (lx >= x && lx < x + tt)
-			return idx;
+		int x = l + pos * tt;
+		pos++;
+		if (idx == wanted) {
+			*box = (struct cow_box) { x, y, tt, tt };
+			return (true);
+		}
 	}
 
 	pos = 0;
@@ -456,9 +464,37 @@ titlebar_button_at(struct cow_view *view, int lx, int ly)
 		int idx = right_order[i];
 		if (!titlebar_button_visible(&view->cfg.titlebar, idx))
 			continue;
-		int x = r - (++pos * tt);
-		if (lx >= x && lx < x + tt)
-			return idx;
+		int x = r - ((pos + 1) * tt);
+		pos++;
+		if (idx == wanted) {
+			*box = (struct cow_box) { x, y, tt, tt };
+			return (true);
+		}
+	}
+	return (false);
+}
+
+static bool
+titlebar_button_contains(struct cow_view *view, int idx, int lx, int ly,
+    int margin)
+{
+	struct cow_box box;
+
+	if (!titlebar_button_box(view, idx, &box))
+		return (false);
+	return (lx >= box.x - margin && lx < box.x + box.width + margin &&
+	    ly >= box.y - margin && ly < box.y + box.height + margin);
+}
+
+static int
+titlebar_button_at(struct cow_view *view, int lx, int ly)
+{
+	static const int hit_order[] = { 1, 3, 5, 7, 9, 0, 2, 4, 6, 8 };
+
+	for (size_t i = 0; i < sizeof hit_order / sizeof hit_order[0]; i++) {
+		int idx = hit_order[i];
+		if (titlebar_button_contains(view, idx, lx, ly, 0))
+			return (idx);
 	}
 	return (-1);
 }
@@ -521,20 +557,23 @@ manage_titlebar_button_release(struct cow_seat *seat)
 			lx = seat->pointer_x - view->x;
 			ly = seat->pointer_y - view->y;
 			hit_btn = titlebar_button_at(view, lx, ly);
-			still_on_button = hit_btn == seat->pressed_button_idx;
+			still_on_button = titlebar_button_contains(view,
+			    seat->pressed_button_idx, lx, ly,
+			    COW_TITLEBAR_BUTTON_RELEASE_SLOP);
 		}
 		if (debug_titlebar_buttons()) {
 			fprintf(stderr,
 			    "cow: titlebar button release view=%s pressed=%d "
-			    "hit=%d still=%s pointer=%s global=%d,%d local=%d,%d "
-			    "view=%d,%d size=%dx%d\n",
+			    "hit=%d still=%s pointer=%s global=%d,%d "
+			    "local=%d,%d view=%d,%d size=%dx%d slop=%d\n",
 			    view->identifier != NULL ? view->identifier : "?",
 			    seat->pressed_button_idx, hit_btn,
 			    still_on_button ? "yes" : "no",
 			    seat->has_pointer_position ? "yes" : "no",
 			    seat->pointer_x, seat->pointer_y, lx, ly,
 			    view->x, view->y, view->content_width,
-			    view->content_height);
+			    view->content_height,
+			    COW_TITLEBAR_BUTTON_RELEASE_SLOP);
 		}
 		if (still_on_button) {
 			manage_titlebar_button_action(view,
