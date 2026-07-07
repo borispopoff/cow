@@ -111,6 +111,18 @@ static struct dec_frame_hit decoration_frame_hit(struct cow_view *, int, int,
 static bool decoration_in_border(const struct dec_frame_hit *);
 static enum cow_dec_region decoration_outer_region(int, int, int, int, int);
 
+static bool
+debug_titlebar_buttons(void)
+{
+	static int enabled = -1;
+
+	if (enabled == -1) {
+		const char *s = getenv("COW_DEBUG_TITLEBAR_BUTTONS");
+		enabled = (s != NULL && *s != '\0' && strcmp(s, "0") != 0);
+	}
+	return (enabled != 0);
+}
+
 static void handle_wm_session_locked(void *, struct river_window_manager_v1 *);
 static void handle_wm_session_unlocked(void *,
     struct river_window_manager_v1 *);
@@ -461,6 +473,13 @@ manage_titlebar_button_action(struct cow_view *view, int idx)
 	if (action == NULL || *action == '\0')
 		return;
 
+	if (debug_titlebar_buttons()) {
+		fprintf(stderr,
+		    "cow: titlebar button action view=%s button=%d action=\"%s\"\n",
+		    view->identifier != NULL ? view->identifier : "?",
+		    idx, action);
+	}
+
 	cow_wm.focused_view = view;
 	if (view->output != NULL)
 		cow_wm.current_output = view->output;
@@ -496,11 +515,26 @@ manage_titlebar_button_release(struct cow_seat *seat)
 	struct cow_view *view = seat->pressed_view;
 	if (view != NULL && !view->closed) {
 		bool still_on_button = false;
+		int  hit_btn = -1;
+		int  lx = 0, ly = 0;
 		if (seat->has_pointer_position) {
-			int lx = seat->pointer_x - view->x;
-			int ly = seat->pointer_y - view->y;
-			still_on_button = titlebar_button_at(view, lx, ly) ==
-			    seat->pressed_button_idx;
+			lx = seat->pointer_x - view->x;
+			ly = seat->pointer_y - view->y;
+			hit_btn = titlebar_button_at(view, lx, ly);
+			still_on_button = hit_btn == seat->pressed_button_idx;
+		}
+		if (debug_titlebar_buttons()) {
+			fprintf(stderr,
+			    "cow: titlebar button release view=%s pressed=%d "
+			    "hit=%d still=%s pointer=%s global=%d,%d local=%d,%d "
+			    "view=%d,%d size=%dx%d\n",
+			    view->identifier != NULL ? view->identifier : "?",
+			    seat->pressed_button_idx, hit_btn,
+			    still_on_button ? "yes" : "no",
+			    seat->has_pointer_position ? "yes" : "no",
+			    seat->pointer_x, seat->pointer_y, lx, ly,
+			    view->x, view->y, view->content_width,
+			    view->content_height);
 		}
 		if (still_on_button) {
 			manage_titlebar_button_action(view,
@@ -691,8 +725,26 @@ manage_titlebar_button_press(struct cow_seat *seat, struct cow_view *view,
     int lx, int ly)
 {
 	int hit_btn = titlebar_button_at(view, lx, ly);
-	if (hit_btn < 0)
+	if (hit_btn < 0) {
+		if (debug_titlebar_buttons()) {
+			fprintf(stderr,
+			    "cow: titlebar button press miss view=%s "
+			    "global=%d,%d local=%d,%d view=%d,%d\n",
+			    view->identifier != NULL ? view->identifier : "?",
+			    seat->pointer_x, seat->pointer_y, lx, ly,
+			    view->x, view->y);
+		}
 		return (false);
+	}
+
+	if (debug_titlebar_buttons()) {
+		fprintf(stderr,
+		    "cow: titlebar button press view=%s button=%d global=%d,%d "
+		    "local=%d,%d view=%d,%d title=%d border=%d\n",
+		    view->identifier != NULL ? view->identifier : "?", hit_btn,
+		    seat->pointer_x, seat->pointer_y, lx, ly, view->x, view->y,
+		    view->dec.title_thickness, view->dec.border_width);
+	}
 
 	view->pressed_button	    = hit_btn;
 	view->dec.dirty		    = true;
