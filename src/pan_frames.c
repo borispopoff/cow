@@ -382,6 +382,21 @@ view_for_global_decoration_point(int gx, int gy, int *dx, int *dy, int *cw,
 }
 
 static bool
+decoration_cursor_update_global(int gx, int gy)
+{
+	int dx, dy, cw, ch;
+	struct cow_view *view = view_for_global_decoration_point(gx, gy, &dx,
+	    &dy, &cw, &ch);
+	if (view == NULL)
+		return (false);
+
+	decoration_cursor_surface = view->decoration_surface;
+	cow_wm_set_cursor_shape(decoration_cursor_shape_at(view, dx, dy, cw,
+	    ch), decoration_cursor_serial);
+	return (true);
+}
+
+static bool
 pan_cursor_update(struct cow_output *output, int edge, uint32_t serial,
     wl_fixed_t sx, wl_fixed_t sy)
 {
@@ -473,10 +488,15 @@ pointer_leave(void *data, struct wl_pointer *pointer, uint32_t serial,
 			return;
 		if (decoration_cursor_surface == surf) {
 			decoration_cursor_surface = NULL;
-			if (!cursor_held)
+			int gx, gy;
+			if (!cursor_held && cow_seat_get_pointer(&gx, &gy) &&
+			    decoration_cursor_update_global(gx, gy))
+				return;
+			if (!cursor_held) {
 				cow_wm_set_cursor_shape(
 				    WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT,
 				    decoration_cursor_serial);
+			}
 		}
 		return;
 	}
@@ -485,10 +505,15 @@ pointer_leave(void *data, struct wl_pointer *pointer, uint32_t serial,
 	if (pan_cursor_output == output && pan_cursor_edge == edge) {
 		pan_cursor_output = NULL;
 		pan_cursor_edge   = -1;
-		if (!cursor_held)
+		int gx, gy;
+		if (!cursor_held && cow_seat_get_pointer(&gx, &gy) &&
+		    decoration_cursor_update_global(gx, gy))
+			return;
+		if (!cursor_held) {
 			cow_wm_set_cursor_shape(
 			    WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT,
 			    decoration_cursor_serial);
+		}
 	}
 	if (cow_wm.pan_lock_output == output && cow_wm.pan_lock_edge == edge)
 		pan_disarm();
@@ -1300,8 +1325,16 @@ cow_output_pan_pointer_enter(void)
 void
 cow_pan_pointer_moved(int x, int y)
 {
-	(void)x;
-	(void)y;
+	if (cursor_held)
+		return;
+	if (decoration_cursor_update_global(x, y))
+		return;
+
+	if (decoration_cursor_surface != NULL) {
+		decoration_cursor_surface = NULL;
+		cow_wm_set_cursor_shape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT,
+		    decoration_cursor_serial);
+	}
 }
 
 /* Drag-mode arming: when a window is being moved, the cursor's

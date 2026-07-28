@@ -150,6 +150,7 @@ seat_handle_pointer_position(void *data,
 	seat->pointer_x		   = x;
 	seat->pointer_y		   = y;
 	seat->has_pointer_position = true;
+	cow_pan_pointer_moved(x, y);
 }
 
 static const struct river_seat_v1_listener seat_listener = {
