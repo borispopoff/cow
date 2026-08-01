@@ -21,16 +21,18 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "cow/compat.h"
 #include "cow/command.h"
 
+#define XWAYLAND_DISPLAY_WAIT_MS 500
+#define XWAYLAND_DISPLAY_POLL_MS 25
+
 /*
- * Find the DISPLAY for XWayland if one is running.
- * Checks /tmp/.X11-unix/ for the newest socket, then verifies
- * a corresponding Xwayland process exists.
- * Returns a static string like ":0" or NULL.
+ * Find the DISPLAY for XWayland if one is running.  This is a fallback
+ * for sessions that did not export DISPLAY before starting cow.
  */
 static const char *
 find_xwayland_display(void)
@@ -72,6 +74,49 @@ find_xwayland_display(void)
 	return display_buf;
 }
 
+static void
+sleep_msec(long msec)
+{
+	struct timespec ts = {
+		.tv_sec	 = msec / 1000,
+		.tv_nsec = (msec % 1000) * 1000000,
+	};
+
+	while (nanosleep(&ts, &ts) < 0 && errno == EINTR)
+		;
+}
+
+static const char *
+find_xwayland_display_wait(void)
+{
+	long elapsed = 0;
+
+	for (;;) {
+		const char *display = find_xwayland_display();
+
+		if (display != NULL || elapsed >= XWAYLAND_DISPLAY_WAIT_MS)
+			return display;
+
+		sleep_msec(XWAYLAND_DISPLAY_POLL_MS);
+		elapsed += XWAYLAND_DISPLAY_POLL_MS;
+	}
+}
+
+static const char *
+ensure_xwayland_display(int wait)
+{
+	const char *display = getenv("DISPLAY");
+
+	if (display != NULL)
+		return display;
+
+	display = wait ? find_xwayland_display_wait() : find_xwayland_display();
+	if (display != NULL)
+		setenv("DISPLAY", display, 0);
+
+	return getenv("DISPLAY");
+}
+
 void
 cow_command_execute(const char *cmd)
 {
@@ -83,6 +128,8 @@ cow_command_execute_with_event(const char *cmd, const char *event_json)
 {
 	pid_t outer, inner;
 	int   status;
+
+	(void)ensure_xwayland_display(0);
 
 	/*
 	 * Double-fork so the grandchild is reparented to init and we don't
@@ -107,11 +154,8 @@ cow_command_execute_with_event(const char *cmd, const char *event_json)
 			 * display for X11 apps like xterm.  WAYLAND_DISPLAY is
 			 * inherited from the parent environment.
 			 */
-			if (getenv("DISPLAY") == NULL) {
-				const char *xdisplay = find_xwayland_display();
-				if (xdisplay != NULL)
-					setenv("DISPLAY", xdisplay, 0);
-			}
+			if (getenv("DISPLAY") == NULL)
+				(void)ensure_xwayland_display(1);
 
 			/*
 			 * Per-event payload: expose the rule subsystem's
