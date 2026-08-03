@@ -25,6 +25,8 @@ struct cow_view;
  * Stacking model.
  *
  * The global stack is a partial order keyed by (layer, raise_seq).
+ * Parent windows and their transient descendants form a stacking family;
+ * descendants are always ordered above their ancestors.
  * cow_view_set_layer() and the raise/lower paths only update those
  * fields and mark the stack dirty; the actual river_node_v1
  * reordering is performed in one pass by cow_stack_apply().
@@ -44,10 +46,9 @@ struct cow_view;
 void cow_stack_mark_dirty(void);
 
 /*
- * If the stack is dirty, walk cow_wm.views, sort by
- * (effective_layer ASC, raise_seq ASC), and emit river_node ordering
- * requests to bring the compositor's stack in line.  Iconified views'
- * icon_nodes are written first (lowest), pinned to layer 0.
+ * If the stack is dirty, order transient families by effective layer and
+ * raise sequence, then order each family's ancestors before descendants.
+ * Iconified views' icon_nodes are written first (lowest), pinned to layer 0.
  *
  * Called from the tail of cow_wm_manage_dirty_now().
  */
@@ -60,5 +61,8 @@ void cow_stack_apply(void);
  * layer the function returns 0.
  */
 uint64_t cow_stack_min_raise_seq_in_layer(uint8_t layer);
+
+/* Assign one raise sequence to a view and its transient family. */
+void cow_stack_set_family_raise_seq(struct cow_view *, uint64_t);
 
 #endif /* COW_STACK_H */

@@ -19,8 +19,8 @@
  *
  * Everything that touches z-order ultimately sets a "dirty" flag here.
  * Once per manage cycle (called from cow_wm_manage_dirty_now()) we
- * gather every non-closed view, sort by (effective_layer, raise_seq),
- * and walk the sorted list from bottom to top issuing
+ * gather every non-closed view, sort transient families by layer and
+ * raise sequence, and walk the sorted list from bottom to top issuing
  * river_node_v1_place_above(prev) chains.  Output backgrounds are
  * layer-shell background surfaces and are therefore outside this River
  * node chain.
@@ -52,9 +52,55 @@ cow_stack_mark_dirty(void)
 
 struct sort_entry {
 	struct cow_view *view;
-	uint8_t		 layer; /* effective layer */
+	struct cow_view *family;
+	uint8_t		 layer;
 	uint64_t	 raise_seq;
+	uint64_t	 family_raise_seq;
+	size_t		 depth;
+	size_t		 order;
+	size_t		 family_order;
 };
+
+static struct cow_view *
+stack_parent(struct cow_view *view)
+{
+	if (view == NULL || view->parent == NULL || view->parent->closed)
+		return NULL;
+	return view->parent;
+}
+
+static struct cow_view *
+stack_family_root(struct cow_view *view)
+{
+	struct cow_view *slow = stack_parent(view);
+	struct cow_view *fast = slow != NULL ? stack_parent(slow) : NULL;
+
+	while (slow != NULL && fast != NULL) {
+		if (slow == fast)
+			return view;
+		slow = stack_parent(slow);
+		fast = stack_parent(fast);
+		if (fast != NULL)
+			fast = stack_parent(fast);
+	}
+
+	struct cow_view *root = view;
+	while (stack_parent(root) != NULL)
+		root = stack_parent(root);
+	return root;
+}
+
+static size_t
+stack_family_depth(struct cow_view *view, struct cow_view *root)
+{
+	size_t depth = 0;
+
+	while (view != root && stack_parent(view) != NULL) {
+		view = stack_parent(view);
+		depth++;
+	}
+	return depth;
+}
 
 static int
 sort_cmp(const void *a_, const void *b_)
@@ -64,9 +110,27 @@ sort_cmp(const void *a_, const void *b_)
 
 	if (a->layer != b->layer)
 		return (int)a->layer - (int)b->layer;
+	if (a->family_raise_seq < b->family_raise_seq)
+		return -1;
+	if (a->family_raise_seq > b->family_raise_seq)
+		return 1;
+	if (a->family != b->family) {
+		if (a->family_order < b->family_order)
+			return -1;
+		if (a->family_order > b->family_order)
+			return 1;
+	}
+	if (a->depth < b->depth)
+		return -1;
+	if (a->depth > b->depth)
+		return 1;
 	if (a->raise_seq < b->raise_seq)
 		return -1;
 	if (a->raise_seq > b->raise_seq)
+		return 1;
+	if (a->order < b->order)
+		return -1;
+	if (a->order > b->order)
 		return 1;
 	return 0;
 }
@@ -110,9 +174,27 @@ cow_stack_apply(void)
 			    cow_view_is_iconified(v))
 				continue;
 			entries[i].view	     = v;
-			entries[i].layer     = cow_view_effective_layer(v);
+			entries[i].family    = stack_family_root(v);
+			entries[i].layer = cow_view_effective_layer(
+			    entries[i].family);
 			entries[i].raise_seq = v->raise_seq;
+			entries[i].depth = stack_family_depth(v,
+			    entries[i].family);
+			entries[i].order = i;
+			entries[i].family_order = i;
 			i++;
+		}
+		for (size_t i = 0; i < view_count; i++) {
+			for (size_t j = 0; j < view_count; j++) {
+				if (entries[j].family != entries[i].family)
+					continue;
+				if (entries[i].family_raise_seq <
+				    entries[j].raise_seq)
+					entries[i].family_raise_seq =
+					    entries[j].raise_seq;
+				if (entries[i].family_order > entries[j].order)
+					entries[i].family_order = entries[j].order;
+			}
 		}
 		qsort(entries, view_count, sizeof(*entries), sort_cmp);
 	}
@@ -149,10 +231,9 @@ cow_stack_apply(void)
 	 * risk pushing the entire view chain below surfaces outside the
 	 * managed stack.
 	 *
-	 * Each subsequent node is positioned immediately above its
-	 * predecessor with place_above.  The final managed-node result is,
-	 * from bottom to top: icons (layer 0), then views sorted by
-	 * (layer, raise_seq).
+ * Each subsequent node is positioned immediately above its predecessor
+ * with place_above.  Within a transient family, ancestors precede their
+ * descendants so dialogs cannot fall behind their parents.
 	 */
 	struct river_node_v1 *prev = NULL;
 	for (size_t i = 0; i < icon_count; i++) {
@@ -194,4 +275,17 @@ cow_stack_min_raise_seq_in_layer(uint8_t layer)
 		}
 	}
 	return found ? min : 0;
+}
+
+void
+cow_stack_set_family_raise_seq(struct cow_view *view, uint64_t raise_seq)
+{
+	struct cow_view *root = stack_family_root(view);
+	struct cow_view *candidate;
+
+	wl_list_for_each(candidate, &cow_wm.views, wm_link)
+	{
+		if (!candidate->closed && stack_family_root(candidate) == root)
+			candidate->raise_seq = raise_seq;
+	}
 }

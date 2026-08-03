@@ -837,12 +837,13 @@ window_handle_parent(void *data, __unused struct river_window_v1 *rw,
     struct river_window_v1 *parent)
 {
 	struct cow_view *view = data;
+	struct cow_view *new_parent = parent != NULL ? cow_view_find(parent) : NULL;
 
-	if (parent != NULL) {
-		view->parent = cow_view_find(parent);
-	} else {
-		view->parent = NULL;
-	}
+	if (view->parent == new_parent)
+		return;
+	view->parent = new_parent;
+	cow_stack_mark_dirty();
+	cow_wm_request_manage_dirty();
 }
 
 static void
@@ -1070,8 +1071,15 @@ cow_view_destroy(struct cow_view *view)
 {
 	struct cow_output *output = view->output;
 	bool		   was_iconified = cow_view_is_iconified(view);
+	struct cow_view  *child;
 
 	cow_status_emit();
+	wl_list_for_each(child, &cow_wm.views, wm_link)
+	{
+		if (child->parent == view)
+			child->parent = NULL;
+	}
+	cow_stack_mark_dirty();
 	view_clear_wm_refs(view);
 	view_clear_seat_refs(view);
 	view_detach_container_silent(view);
@@ -1381,7 +1389,8 @@ view_apply_node_position(struct cow_view *view)
 				}
 			}
 		} else {
-			view->raise_seq = ++cow_wm.raise_seq_counter;
+			cow_stack_set_family_raise_seq(view,
+			    ++cow_wm.raise_seq_counter);
 		}
 		view->needs_raise = false;
 		cow_stack_mark_dirty();
@@ -1392,7 +1401,8 @@ view_apply_node_position(struct cow_view *view)
 		 * its layer. */
 		uint64_t floor = cow_stack_min_raise_seq_in_layer(
 		    cow_view_effective_layer(view));
-		view->raise_seq	    = (floor > 0) ? floor - 1 : 0;
+		cow_stack_set_family_raise_seq(view,
+		    (floor > 0) ? floor - 1 : 0);
 		view->pending_lower = false;
 		cow_stack_mark_dirty();
 	}
