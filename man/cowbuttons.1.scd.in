@@ -52,7 +52,9 @@ ignored.  Labels and commands containing whitespace must be quoted.
 	*show panel*.  When _direction_ is *left*, *right*, *up*, or *down*,
 	cowbuttons adds an attached handle and opens the panel in that
 	direction.  Pressing the handle collapses or expands the panel.  Handle
-	properties use the same styling keys as *button*.
+	properties use the same styling keys as *button*.  The *open* property
+	accepts *true* or *false* and sets the panel's initial state.  Directed
+	panels start open by default; panels containing *external* start closed.
 
 *row* [*height* _N_] *{* ... *}*
 	Start a new visual row.  Cells inside the block are appended
@@ -114,7 +116,8 @@ ignored.  Labels and commands containing whitespace must be quoted.
 *external* _command_ [_property_ _value_ ...]
 	Create a panel slot managed by an external command.  The command is
 	started when the panel is opened and terminated when it is collapsed.
-	External panels start collapsed.
+	External panels start collapsed unless the containing *panel* specifies
+	*open true*.
 	This is a lifecycle hook for cow modules; generic Wayland clients are
 	still separate toplevels.  Supported properties are *width*, *height*,
 	*span*, *bg*, *bg_pressed*, *fg*, *fg_pressed*, *image*,
@@ -169,7 +172,7 @@ panel telephone left bg 0xf2d6a6 {
 	}
 }
 
-panel pager right bg 0x3f5b51 {
+panel pager right open true bg 0x3f5b51 {
 	external "cowpager" width 420 height 120 bg 0x242a30
 }
 ```

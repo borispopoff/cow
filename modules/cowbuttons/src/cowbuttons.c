@@ -166,6 +166,7 @@ struct panel_selection {
 	char		     *name;
 	bool		      seen;
 	bool		      open;
+	bool		      open_set;
 	bool		      mapped;
 	bool		      directed;
 	enum panel_direction  direction;
@@ -544,6 +545,7 @@ panel_selection_add(const char *name)
 		return false;
 	selected_panels[n_selected_panels].seen = false;
 	selected_panels[n_selected_panels].open = true;
+	selected_panels[n_selected_panels].open_set = false;
 	selected_panels[n_selected_panels].mapped = true;
 	selected_panels[n_selected_panels].directed = false;
 	selected_panels[n_selected_panels].direction = PANEL_RIGHT;
@@ -673,7 +675,16 @@ load_panel(char **fields, int n, const char **why)
 		selected_panels[idx].directed = directed;
 		selected_panels[idx].direction = direction;
 		for (int i = 3; directed && i < n - 1; i += 2) {
-			if (!parse_cell_style_prop(&selected_panels[idx].
+			if (strcmp(fields[i], "open") == 0) {
+				if (!parse_bool(fields[i + 1],
+				    &selected_panels[idx].open)) {
+					*why = "bad panel open";
+					return false;
+				}
+				selected_panels[idx].open_set = true;
+				selected_panels[idx].mapped =
+				    selected_panels[idx].open;
+			} else if (!parse_cell_style_prop(&selected_panels[idx].
 			    handle_style, fields[i], fields[i + 1], why))
 				return false;
 		}
@@ -993,7 +1004,8 @@ load_external(char **fields, int n, const char **why)
 		selected_panels[current_panel].external_app_id = xstrdup(fields[1]);
 	selected_panels[current_panel].external_w = cfg.col_w[c->col];
 	selected_panels[current_panel].external_h = cfg.row_h[c->row];
-	selected_panels[current_panel].open = false;
+	if (!selected_panels[current_panel].open_set)
+		selected_panels[current_panel].open = false;
 	selected_panels[current_panel].mapped = false;
 	return true;
 }
@@ -2758,19 +2770,22 @@ external_refresh(void)
 	for (int i = 0; i < n_selected_panels; i++) {
 		struct panel_selection *p = &selected_panels[i];
 		struct win_info pw, ew;
-		bool mapped;
+		bool mapped, was_mapped;
 
 		if (p->external_command == NULL)
 			continue;
 		external_reap(p);
+		was_mapped = p->mapped;
 		mapped = windows_find_for_panel(p, &pw, &ew);
-		if (mapped)
+		if (mapped) {
 			strlcpy(p->external_id, ew.id, sizeof(p->external_id));
-		else if (p->external_id[0] != '\0') {
+			if (!was_mapped && p->open)
+				external_place(i);
+		} else if (p->external_id[0] != '\0') {
 			p->external_id[0] = '\0';
 			p->open = false;
 		}
-		if (p->mapped != mapped) {
+		if (was_mapped != mapped) {
 			p->mapped = mapped;
 			changed = true;
 		}
@@ -3032,6 +3047,14 @@ static void
 external_sync_cb(__unused evutil_socket_t fd, __unused short events,
     __unused void *data)
 {
+	static bool startup = true;
+
+	if (startup) {
+		if (!configured)
+			return;
+		startup = false;
+		externals_sync();
+	}
 	external_refresh();
 }
 
@@ -3313,7 +3336,6 @@ main(int argc, char **argv)
 		xdg_toplevel_set_max_size(xdg_toplevel, natural_width(),
 		    natural_height());
 	wl_surface_commit(surface);
-	externals_sync();
 
 	state_clear(&current_state);
 	pthread_create(&tid, NULL, status_thread, NULL);
