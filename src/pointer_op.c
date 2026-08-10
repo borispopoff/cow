@@ -411,6 +411,16 @@ clamp_drag_to_screen(const struct cow_view *view, int *new_x, int *new_y)
 	int frame_w, frame_h, content_x, content_y;
 	pointer_op_frame_geometry(view, &frame_w, &frame_h, &content_x,
 	    &content_y);
+	    
+	struct cow_output *cand;
+	wl_list_for_each(cand, &cow_wm.outputs, wm_link)
+	{
+		if (ox > cand->x) ox = cand->x;
+		if (oy > cand->y) oy = cand->y;
+		if (ow < (cand->x+cand->width)) ow = cand->x + cand->width;
+		if (oh < (cand->y+cand->height)) oh = cand->y + cand->height;
+	}
+
 
 	struct cow_box nfb = cow_view_frame_box_at(view, *new_x, *new_y);
 	struct cow_box cfb = cow_view_frame_box(view);
@@ -508,7 +518,7 @@ op_finalize(struct cow_seat *seat, struct cow_view *view)
 	cow_geometry_window_hide();
 
 	if (finished_type != COW_POINTER_OP_ICON_MOVE)
-		cow_view_update_output(view);
+		cow_view_update_output_from_position(view, seat->pointer_x, seat->pointer_y);
 
 	if (finished_type == COW_POINTER_OP_ICON_MOVE) {
 		cow_log_debug("pointer operation end (type=%s window=%s "
@@ -766,7 +776,7 @@ cow_pointer_op_process(struct cow_seat *seat)
 					cow_view_clear_orphan(view);
 				}
 			} else {
-				cow_view_update_output(view);
+				cow_view_update_output_from_position(view, seat->pointer_x, seat->pointer_y);
 			}
 			cow_view_sync_vxy_from_global(view);
 			cow_view_sync_container_pos(view);

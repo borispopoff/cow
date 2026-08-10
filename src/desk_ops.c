@@ -53,27 +53,34 @@ view_visible_in_page(const struct cow_view *view,
 
 	if (w <= 0 || h <= 0)
 		return true;
-
 	bool origin_visible = !(view->vx < vpx || view->vx >= vpx + w ||
 	    view->vy < vpy || view->vy >= vpy + h);
+	    
 
 	int frame_w, frame_h, content_x, content_y;
 	cow_titlebar_frame_geometry(view, view->content_width,
 	    view->content_height, &frame_w, &frame_h, &content_x, &content_y);
 	int fx = view->vx - content_x;
 	int fy = view->vy - content_y;
-
+	bool tl_corner_visible = !(fx < vpx || fx >= vpx + w ||
+	    fy < vpy || fy >= vpy + h);
+	bool br_corner_visible = !(fx+frame_w < vpx || fx+frame_w >= vpx + w ||
+	    fy+frame_h < vpy || fy+frame_h >= vpy + h);
+	bool tr_corner_visible = !(fx+frame_w < vpx || fx+frame_w >= vpx + w ||
+	    fy < vpy || fy >= vpy + h);
+	bool bl_corner_visible = !(fx < vpx || fx >= vpx + w ||
+	    fy+frame_h < vpy || fy+frame_h >= vpy + h);
+	    
 	bool page_sized = frame_w >= w && frame_h >= h &&
 	    fx % w == 0 && fy % h == 0;
-
 	if (view->fullscreen || view->maximized || page_sized)
 		return origin_visible;
-
 	/* Sub-page scrolls use overlap visibility even with edge_scroll. */
 	bool aligned = (vpx % w == 0 && vpy % h == 0);
-
+	
 	if (cow_config->edge_scroll && aligned)
-		return origin_visible;
+		return tl_corner_visible || tr_corner_visible || bl_corner_visible || br_corner_visible;
+	
 	return !(fx + frame_w <= vpx || fx >= vpx + w ||
 	    fy + frame_h <= vpy || fy >= vpy + h);
 }

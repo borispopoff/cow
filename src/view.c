@@ -1634,6 +1634,19 @@ cow_view_update_output(struct cow_view *view)
 }
 
 void
+cow_view_update_output_from_position(struct cow_view *view, int cx, int cy)
+{
+	if (view->output == NULL)
+		return;
+	struct cow_output *target = cow_output_at(cx, cy);
+	if (target != NULL && target != view->output) {
+		cow_view_reassign_output(view, target);
+		cow_view_clear_orphan(view);
+	}
+}
+
+
+void
 cow_view_set_pending_geometry(struct cow_view *view, int x, int y, int w, int h)
 {
 	cow_view_set_pending_geometry_anchored(view, x, y, w, h, false,

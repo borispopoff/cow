@@ -467,6 +467,7 @@ void cow_view_reassign_output(struct cow_view *, struct cow_output *);
 
 /* Update output assignment from current position. */
 void cow_view_update_output(struct cow_view *);
+void cow_view_update_output_from_position(struct cow_view *, int, int);
 
 bool cow_view_visible(const struct cow_view *, const struct cow_output *);
 
