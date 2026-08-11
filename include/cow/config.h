@@ -239,6 +239,7 @@ bool cow_parse_squeeze_just(const char *, enum cow_squeeze_just *);
 struct cow_titlebar_button_config {
 	struct cow_vector_button vector;
 	char			*action;
+	char			*double_click_action;
 	char			*image;
 	enum cow_relief		active_relief;
 	enum cow_relief		inactive_relief;

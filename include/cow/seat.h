@@ -98,6 +98,7 @@ struct cow_seat {
 		COW_TITLEBAR_PRESS_BUTTON,
 	} titlebar_press;
 	int		 pressed_button_idx;
+	int clicks;
 	struct cow_view *pressed_view;	     /* view with pressed decoration */
 
 	bool removed;

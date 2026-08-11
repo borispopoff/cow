@@ -112,9 +112,9 @@ static int  manage_click_count(struct cow_seat *, struct cow_view *,
     struct timespec *);
 static void manage_store_click(struct cow_seat *, struct cow_view *,
     struct timespec *, int);
-static void manage_titlebar_button_action(struct cow_view *, int);
+static void manage_titlebar_button_action(struct cow_view *, int, int);
 static bool manage_titlebar_button_press(struct cow_seat *, struct cow_view *,
-    int, int);
+    int, int, int);
 static struct cow_view *manage_container_drag_target(struct cow_seat *);
 static enum cow_dec_region decoration_outer_region(struct cow_view *, int, int,
     int, int);
@@ -524,12 +524,18 @@ manage_configure_views(void)
 }
 
 static void
-manage_titlebar_button_action(struct cow_view *view, int idx)
+manage_titlebar_button_action(struct cow_view *view, int idx, int clicks)
 {
 	if (idx < 0 || idx >= COW_TITLEBAR_NUM_BUTTONS)
 		return;
 
-	const char *action = view->cfg.titlebar.buttons[idx].action;
+	const char *action = NULL;
+	if (clicks >= 2)
+		action = view->cfg.titlebar.buttons[idx].double_click_action;
+ 
+	if (action == NULL || *action == '\0' || clicks == 1)
+		action = view->cfg.titlebar.buttons[idx].action;
+
 	if (action == NULL || *action == '\0')
 		return;
 
@@ -575,11 +581,12 @@ manage_titlebar_button_release(struct cow_seat *seat)
 		}
 		if (still_on_button) {
 			manage_titlebar_button_action(view,
-			    seat->pressed_button_idx);
+			    seat->pressed_button_idx, seat->clicks);
 		}
 		view->pressed_button = -1;
 		view->dec.dirty	     = true;
 	}
+	seat->clicks = 0;
 
 	river_seat_v1_op_end(seat->river_seat);
 	seat->op_in_progress = false;
@@ -720,7 +727,7 @@ manage_store_click(struct cow_seat *seat, struct cow_view *view,
 
 static bool
 manage_titlebar_button_press(struct cow_seat *seat, struct cow_view *view,
-    int lx, int ly)
+    int lx, int ly, int clicks)
 {
 	int hit_btn = cow_titlebar_button_at(view, lx, ly);
 	if (hit_btn < 0)
@@ -729,6 +736,11 @@ manage_titlebar_button_press(struct cow_seat *seat, struct cow_view *view,
 	view->pressed_button	    = hit_btn;
 	view->dec.dirty		    = true;
 	seat->titlebar_press	    = COW_TITLEBAR_PRESS_BUTTON;
+	if (hit_btn == seat->pressed_button_idx) {
+		seat->clicks = clicks;
+	} else {
+		seat->clicks = 1;
+	}
 	seat->pressed_button_idx    = hit_btn;
 	seat->pressed_view	    = view;
 	cow_pointer_cursor_hold_start();
@@ -775,7 +787,7 @@ manage_decoration_click(struct cow_seat *seat, struct cow_view *view)
 		cow_dec_binding_dispatch(seat, view,
 		    corner_region_from_edges(edges), clicks);
 	} else if (cow_titlebar_hit_for(view, cw, ch, lx, ly)) {
-		if (manage_titlebar_button_press(seat, view, lx, ly)) {
+		if (manage_titlebar_button_press(seat, view, lx, ly, clicks)) {
 			/* handled */
 		} else if (cow_titlebar_is_vertical(
 			       view->cfg.titlebar.position) ||

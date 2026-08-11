@@ -445,6 +445,12 @@ button_action_option(int idx)
 	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTION +
 	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
 }
+static enum cow_view_cfg_option
+button_double_click_action_option(int idx)
+{
+	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_DOUBLE_CLICK_ACTION +
+	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+}
 
 static enum cow_view_cfg_option
 button_image_option(int idx)
@@ -577,6 +583,7 @@ set_option_is_decor(const struct cow_option_entry *opt, const char *key)
 		return parse_button_key(key, &idx, &field) &&
 		    (strcmp(field, "vector") == 0 ||
 			strcmp(field, "action") == 0 ||
+			strcmp(field, "double_click_action") == 0 ||
 			strcmp(field, "active_relief") == 0 ||
 			strcmp(field, "inactive_relief") == 0 ||
 			strcmp(field, "active_colour") == 0 ||
@@ -1840,6 +1847,12 @@ set_button_option(const char *key, const char *val, struct cmd_q *cmdq)
 		xfree(tb->buttons[idx].action);
 		tb->buttons[idx].action = xstrdup(val);
 		finish_visual_update(button_action_option(idx), cfg);
+		return;
+	}
+	if (strcmp(field, "double_click_action") == 0) {
+		xfree(tb->buttons[idx].double_click_action);
+		tb->buttons[idx].double_click_action = xstrdup(val);
+		finish_visual_update(button_double_click_action_option(idx), cfg);
 		return;
 	}
 	if (strcmp(field, "active_relief") == 0) {
