@@ -121,6 +121,12 @@ void cow_pointer_op_start_resize(struct cow_seat *, struct cow_view *,
 void cow_pointer_op_start_scroll(struct cow_seat *, struct cow_output *, bool);
 void cow_pointer_op_start_draw_exec(struct cow_seat *);
 
+/* Return the view in an active non-container move, or NULL. */
+struct cow_view *cow_pointer_op_active_move_view(void);
+
+/* Return whether the view is in an active non-container move. */
+bool cow_pointer_op_is_moving_view(const struct cow_view *);
+
 /*
  * Process pointer operation state during a manage sequence.
  * Applies op_delta to the view's position/dimensions.
