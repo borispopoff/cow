@@ -547,15 +547,13 @@ op_finalize(struct cow_seat *seat, struct cow_view *view)
 	cow_drag_ghost_destroy();
 	cow_geometry_window_hide();
 
-	if (finished_type == COW_POINTER_OP_MOVE && !container_drag) {
+	if (finished_type != COW_POINTER_OP_ICON_MOVE) {
 		struct cow_output *target = cow_output_at_exact(view->x, view->y);
 		if (target != NULL && target != view->output) {
 			cow_view_reassign_output(view, target);
 			cow_view_clear_orphan(view);
 		} else if (target == NULL && !seat->has_pointer_position)
 			cow_view_update_output(view);
-	} else if (finished_type != COW_POINTER_OP_ICON_MOVE) {
-		cow_view_update_output(view);
 	}
 
 	if (finished_type == COW_POINTER_OP_ICON_MOVE) {
