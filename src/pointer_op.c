@@ -809,6 +809,15 @@ cow_pointer_op_process(struct cow_seat *seat)
 			 * can cross an output boundary before the content does.
 			 */
 			struct cow_output *owner = cow_output_at_exact(new_x, new_y);
+			if (owner == NULL) 
+				owner = cow_output_at_exact(new_x+view->content_width,
+					new_y);
+			if (owner == NULL) 
+				owner = cow_output_at_exact(new_x,
+					new_y+view->content_height);
+			if (owner == NULL) 
+				owner = cow_output_at_exact(new_x+view->content_width,
+					new_y+view->content_height);
 			if (owner != NULL && owner != view->output) {
 				cow_view_reassign_output(view, owner);
 				cow_view_clear_orphan(view);
