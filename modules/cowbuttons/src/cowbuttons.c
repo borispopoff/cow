@@ -290,6 +290,7 @@ static int	       instance_index;
 static int	       show_group_count;
 static bool	       spawn_extra_instances = true;
 static char	       instance_title[256] = PROG;
+static char	      *output_tag;
 static struct panel_selection selected_panels[MAX_SELECTED_PANELS];
 static int	       n_selected_panels;
 static struct event_base *script_event_base;
@@ -323,7 +324,7 @@ static void script_cells_stop(void);
 static void
 usage(void)
 {
-	fprintf(stderr, "usage: cowbuttons [-c path] [-h]\n");
+	fprintf(stderr, "usage: cowbuttons [-c path] [-o output] [-h]\n");
 }
 
 static void
@@ -1603,11 +1604,11 @@ parse_instance_index(void)
 static void
 build_instance_title(void)
 {
-	size_t len;
+	size_t len, suffix_len;
 
 	if (n_selected_panels == 0) {
 		strlcpy(instance_title, PROG, sizeof(instance_title));
-		return;
+		goto append_output;
 	}
 	snprintf(instance_title, sizeof(instance_title), "%s:%s", PROG,
 	    selected_panels[0].name);
@@ -1619,6 +1620,18 @@ build_instance_title(void)
 			break;
 		len += (size_t)n;
 	}
+
+append_output:
+	if (output_tag == NULL || output_tag[0] == '\0')
+		return;
+	len = strlen(instance_title);
+	suffix_len = strlen(output_tag) + 1;
+	if (len + suffix_len >= sizeof(instance_title)) {
+		len = sizeof(instance_title) - suffix_len - 1;
+		instance_title[len] = '\0';
+	}
+	(void)snprintf(instance_title + len, sizeof(instance_title) - len,
+	    "@%s", output_tag);
 }
 
 static void
@@ -1634,7 +1647,11 @@ spawn_config_instances(const char *path, const char *prog)
 		char idx[32];
 		snprintf(idx, sizeof(idx), "%d", i);
 		setenv(SHOW_INDEX_ENV, idx, 1);
-		execlp(prog, prog, "-c", path, (char *)NULL);
+		if (output_tag != NULL)
+			execlp(prog, prog, "-c", path, "-o", output_tag,
+			    (char *)NULL);
+		else
+			execlp(prog, prog, "-c", path, (char *)NULL);
 		_exit(127);
 	}
 }
@@ -3502,7 +3519,7 @@ parse_args(int argc, char **argv, char **config_path)
 {
 	int ch;
 
-	while ((ch = getopt(argc, argv, "c:h")) != -1) {
+	while ((ch = getopt(argc, argv, "c:ho:")) != -1) {
 		switch (ch) {
 		case 'c':
 			*config_path = strdup(optarg);
@@ -3512,6 +3529,12 @@ parse_args(int argc, char **argv, char **config_path)
 		case 'h':
 			usage();
 			exit(0);
+		case 'o':
+			if (optarg[0] == '\0' ||
+			    strlen(optarg) + 1 >= sizeof(instance_title))
+				return 0;
+			xstrset(&output_tag, optarg);
+			break;
 		default:
 			return 0;
 		}
@@ -3669,6 +3692,7 @@ main(int argc, char **argv)
 	free(style.image);
 	free(style.image_pressed);
 	free(config_dir);
+	xfree(output_tag);
 	wl_display_disconnect(display);
 	return 0;
 }

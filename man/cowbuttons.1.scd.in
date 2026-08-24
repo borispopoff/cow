@@ -6,7 +6,7 @@ cowbuttons - Button panel for the cow window manager
 
 # SYNOPSIS
 
-*cowbuttons* [*-c* _config_] [*-h*]
+*cowbuttons* [*-c* _config_] [*-o* _output_] [*-h*]
 
 # DESCRIPTION
 
@@ -22,6 +22,12 @@ cow rules to style or place companion windows.
 
 *-c* _config_
 	Load _config_ instead of the default configuration file.
+
+*-o* _output_
+	Tag this instance with an output name. The name is appended to the
+	window title as `@output`, allowing a *cow*(1) rule to distinguish
+	otherwise identical instances reliably. This does not place the window
+	by itself; see OUTPUT-SPECIFIC PLACEMENT below.
 
 *-h*
 	Show usage.
@@ -227,6 +233,43 @@ decor -d cowbuttons-nodecor border.width 0
 decor -d cowbuttons-nodecor border.handles false
 decor -d cowbuttons-nodecor titlebar.enabled false
 rule -g -Ton-map -ncowbuttons-chrome -s %cowbuttons decor -a cowbuttons-nodecor
+```
+
+# OUTPUT-SPECIFIC PLACEMENT
+
+Wayland clients cannot choose the output on which a toplevel is initially
+placed. Starting a client after moving the pointer to an output is inherently
+racy: the pointer may move again before the client maps.
+
+Use *-o* to give each cowbuttons instance a stable output tag instead:
+
+```
+cowbuttons -o HDMI-A-1 &
+cowbuttons -o eDP-1 &
+```
+
+If the selected panel is named *Status*, its windows are titled
+*cowbuttons:Status@HDMI-A-1* and *cowbuttons:Status@eDP-1*. Rules can therefore
+assign the output before applying an output-relative or absolute position:
+
+```
+rule -g -T on-map -n buttons-hdmi \
+    -s '/cowbuttons:*@HDMI-A-1/' \
+    'window-move -o HDMI-A-1 ; window-move -x 1555 -y 5'
+rule -g -T on-map -n buttons-edp \
+    -s '/cowbuttons:*@eDP-1/' \
+    'window-move -o eDP-1 ; window-move -x 3475 -y 5'
+```
+
+The output tag is inherited by additional windows created from multiple
+top-level `show panel` lines in the same configuration.
+
+*cowpager -m* already includes a single selected output in its title. The same
+technique can place it without depending on the pointer position:
+
+```
+rule -g -T on-map -n pager-edp -s '/cowpager:eDP-1/' \
+    'window-move -o eDP-1 ; window-move -x 1935 -y 5'
 ```
 
 # FILES
