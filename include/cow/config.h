@@ -389,6 +389,7 @@ struct cow_config {
 	/* Edge scroll: dwelling at a screen edge switches the page.
 	 * Default false (disabled). */
 	bool edge_scroll;
+	bool edge_scroll_blockable;
 	int  edge_scroll_delay_ms; /* dwell duration in ms */
 	uint32_t edge_scroll_modifiers; /* required modifier mask */
 

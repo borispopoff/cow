@@ -29,6 +29,7 @@
 #include "cow/view.h"
 #include "cow/update.h"
 #include "cow/wm.h"
+#include "cow/log.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
 /* Thickness of each pan frame surface in pixels. */
@@ -851,6 +852,17 @@ cow_output_pan_frame_tick(struct cow_output *output)
 	int edge = cow_wm.pan_lock_edge;
 	if (!output->pan_entered[edge])
 		return;
+	
+	if (cow_config->edge_scroll_blockable) {
+		struct cow_view *other;
+		wl_list_for_each(other, &cow_wm.views, wm_link)
+		{
+			if (other->output == output && other->fullscreen) {
+				return;
+			}
+		}
+	}
+	
 
 	long now     = cow_mono_ms();
 	if (now < cow_wm.pan_global_cooldown_ms)

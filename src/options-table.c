@@ -484,6 +484,15 @@ const struct cow_option_entry cow_options_table[] = {
 		.post = COW_OPTION_POST_PAN_FRAMES,
 	},
 	{
+		.name = "edge_scroll_blockable",
+		.match = COW_OPTION_EXACT,
+		.scope = COW_OPTION_GLOBAL,
+		.action = COW_OPTION_SCALAR_BOOL,
+		.config_offset = offsetof(struct cow_config, edge_scroll_blockable),
+		.view_offset = COW_OPTION_NO_OFFSET,
+		.post = COW_OPTION_POST_PAN_FRAMES,
+	},
+	{
 		.name = "edge_scroll_delay_ms",
 		.match = COW_OPTION_EXACT,
 		.scope = COW_OPTION_GLOBAL,

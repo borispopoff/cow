@@ -2701,6 +2701,10 @@ behaviour of desktops and pages:
    same *L*, *S*, *A*/*M*, *C*, and *5* notation as *bind*.  Additional held
    modifiers do not prevent activation.  Use *0* (the default) to require no
    modifier.
+|  *edge\_scroll\_blockable*
+:  _true_ | _false_
+:  Blocks edge scrolling if a fullscreen window is in use.  Useful for
+   games and media players that may hide the cursor.
 |  *output.colour.background*
 :  hex colour (_0xRRGGBB_ or _0xRRGGBBAA_)
 :  Background colour for all outputs.
