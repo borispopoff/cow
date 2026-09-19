@@ -482,6 +482,11 @@ struct cow_view {
 
 	/* Named runtime selections containing this view. */
 	struct wl_list selections;
+	
+	/* The edges the view was recorded as locking to.  Reset when 
+	 * dragged away from those edges */
+	int edgelock_edge;
+	bool edgelock_fired;
 };
 
 #define COW_VIEW_POLICY_LAYER          (1u << 0)

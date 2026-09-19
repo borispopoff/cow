@@ -45,6 +45,7 @@ struct cow_desk;
 #define COW_CFG_DEFAULT_PAGE_ROWS 1
 #define COW_CFG_DEFAULT_PAGE_SCROLL_MS 200
 #define COW_CFG_DEFAULT_EDGE_SCROLL_DELAY 300
+#define COW_CFG_DEFAULT_EDGELOCK_DELAY 500
 #define COW_CFG_DEFAULT_SQUEEZE_WIDTH 300
 #define COW_CFG_DEFAULT_SQUEEZE_MIN_WIDTH 80
 /*
@@ -392,6 +393,7 @@ struct cow_config {
 	int  edge_scroll_delay_ms; /* dwell duration in ms */
 	uint32_t edge_scroll_modifiers; /* required modifier mask */
 
+	int  edgelock_delay_ms; /* edgelock duration in ms */
 	/*
 	 * Key-repeat timing for repeatable bindings and menu navigation.
 	 * repeat_delay_ms: how long the user must hold the key before

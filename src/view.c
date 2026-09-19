@@ -1137,6 +1137,9 @@ cow_view_destroy(struct cow_view *view)
 	xfree(view->keyboard_layout);
 	cow_view_clear_orphan(view);
 	cow_view_cfg_fini(&view->cfg);
+	if (cow_wm.edgelock_view == view) {
+		cow_wm.edgelock_view = NULL;
+	}
 	xfree(view);
 
 	if (was_iconified && output != NULL && !output->removed)

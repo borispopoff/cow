@@ -22,6 +22,7 @@
 #include "cow/config.h"
 #include "cow/desk_ops.h"
 #include "cow/draw_exec.h"
+#include "cow/edgelock.h"
 #include "cow/geometry_window.h"
 #include "cow/log.h"
 #include "cow/memory.h"
@@ -638,6 +639,39 @@ cow_pointer_op_start_resize_warped(struct cow_seat *seat,
 	    warp_y);
 }
 
+int
+at_output_edge(const struct cow_view * view,
+	const struct cow_output *output, int new_x, int new_y)
+{
+	if (output == NULL)
+		return 0;
+		
+	int ox	    = output->x;
+	int oy	    = output->y;
+	int ow	    = output->width;
+	int oh	    = output->height;
+	
+	int edges = 0;
+	int frame_w, frame_h, content_x, content_y;
+	pointer_op_frame_geometry(view, &frame_w, &frame_h, &content_x,
+	    &content_y);
+	struct cow_box nfb = cow_view_frame_box_at(view, new_x, new_y);
+	struct cow_box cfb = cow_view_frame_box(view);
+	
+	if (nfb.x <= cfb.x && nfb.x == ox && frame_w <= ow)
+		edges |= COW_EDGE_LEFT;
+	if ((nfb.x + nfb.width) >= (cfb.x + cfb.width) &&
+	    (nfb.x + nfb.width) == ox + ow && frame_w <= ow)
+	    edges |= COW_EDGE_RIGHT;
+	if (nfb.y <= cfb.y && nfb.y == oy && frame_h <= oh)
+		edges |= COW_EDGE_TOP;
+	if ((nfb.y + nfb.height) >= (cfb.y + cfb.height) &&
+	    (nfb.y + nfb.height) == oy + oh && frame_h <= oh)
+		edges |= COW_EDGE_BOTTOM;
+		
+	return edges;
+}
+
 /*
  * Constrain (*new_x, *new_y) so the dragged view's frame doesn't slide off
  * the output edge when no further page exists in the direction of travel.
@@ -868,6 +902,7 @@ op_finalize(struct cow_seat *seat, struct cow_view *view)
 		    seat->has_pointer_position);
 	}
 	if (finished_type == COW_POINTER_OP_MOVE) {
+		edgelock_fire_event(view);
 		for (size_t i = 0; i < seat->op.group_count; i++) {
 			struct cow_view *member = seat->op.group[i].view;
 			if (member == NULL || member->closed)
@@ -1065,6 +1100,15 @@ cow_pointer_op_process(struct cow_seat *seat)
 
 	switch (seat->op.type) {
 	case COW_POINTER_OP_MOVE: {
+		/* Moving an edge-locked item triggers the release event
+		 * immediately.  Do it now because if we used the edge-lock
+		 * event to maximize the window, it will lose the status
+		 * in the deferred maximize below */
+		if (dx != 0 || dy != 0) {
+			if (view->edgelock_fired) {
+				edgelock_release(view);
+			}
+		}
 		/*
 		 * Deferred unmaximise: on the first frame that carries
 		 * actual motion, drop the view's maximised state so the
@@ -1132,6 +1176,14 @@ cow_pointer_op_process(struct cow_seat *seat)
 				    seat->pointer_x, seat->pointer_y);
 				if (exact != NULL)
 					clamp_output = exact;
+			}
+			
+			int edges = at_output_edge(view, 
+				clamp_output, new_x, new_y);
+			if (edges) {
+				edgelock_register(edges, view);
+			} else {
+				edgelock_reset();
 			}
 
 			if (cow_config->clamp_mode == COW_CLAMP_TO_OUTPUT) {

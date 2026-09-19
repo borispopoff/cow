@@ -88,6 +88,7 @@ srcs = [
     'src/format.c',
     'src/draw.c',
     'src/draw_exec.c',
+    'src/edgelock.c',
     'src/event.c',
     'src/font.c',
     'src/geometry_window.c',

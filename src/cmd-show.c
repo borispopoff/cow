@@ -74,6 +74,7 @@ static const char *show_config_keys[] = {
 	"edge_scroll",
 	"edge_scroll_delay_ms",
 	"edge_scroll_modifiers",
+	"edgelock_delay_ms",
 	"titlebar.font",
 	"title_format",
 	"cursor.theme",
@@ -643,6 +644,8 @@ show_config_value(const char *ckey, struct cmd_q *cmdq)
 		val = cJSON_CreateBool(cow_config->edge_scroll);
 	else if (strcmp(ckey, "edge_scroll_delay_ms") == 0)
 		val = cJSON_CreateNumber(cow_config->edge_scroll_delay_ms);
+	else if (strcmp(ckey, "edgelock_delay_ms") == 0)
+		val = cJSON_CreateNumber(cow_config->edgelock_delay_ms);
 	else if (strcmp(ckey, "edge_scroll_modifiers") == 0) {
 		char modifiers[16];
 		size_t n = 0;

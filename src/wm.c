@@ -34,6 +34,7 @@
 #include "cow/diagnostics.h"
 #include "cow/event.h"
 #include "cow/draw_exec.h"
+#include "cow/edgelock.h"
 #include "cow/geometry_window.h"
 #include "cow/ipc.h"
 #include "cow/keybinding.h"
@@ -496,6 +497,7 @@ manage_tick_outputs(void)
 		cow_page_scroll_tick(out);
 		cow_output_pan_frame_tick(out);
 	}
+	edgelock_frame_tick();
 }
 
 static void
@@ -1680,6 +1682,7 @@ cow_wm_fini(void)
 		river_window_manager_v1_destroy(cow_wm.manager);
 	}
 	pan_frames_destroy_all();
+	edgelock_frames_destroy_all();
 	if (cow_wm.idle_notification != NULL)
 		ext_idle_notification_v1_destroy(cow_wm.idle_notification);
 	if (cow_wm.idle_notifier != NULL)
@@ -1820,6 +1823,8 @@ cow_wm_schedule_tick(struct event *tick_ev)
 	int tick_ms = -1;
 
 	if (cow_wm.pan_lock_output != NULL)
+		tick_ms = 50;
+	if (cow_wm.edgelock_view != NULL)
 		tick_ms = 50;
 
 	int repeat_ms = cow_seat_next_repeat_ms();

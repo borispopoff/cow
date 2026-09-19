@@ -945,6 +945,18 @@ The following table shows which events are available:
    configuration derived from the available desks.
 |  *on-desk*
 :  Used to change window styles on a particular desk.
+|  *on-edgelock-dir*
+:  _dir_ can be n, s, e, w, ne, se, nw, sw.
+   If this event is defined, when you drag the window and hold it in
+   the specified edge/corner, the corresponding edges of the screen will
+   light up, first fading in blue, then yellow.  The hold time is covered
+   by the *edgelock_delay_ms* setting.
+   When the edges are yellow, this event will fire.
+   After the event fires, the window will be tagged as "edgelocked" for
+   the purposes of the *on-edgelock_release* event.
+|  *on-edgelock-release*
+:  Fired when a window that was "edgelocked" is dragged from its previous
+   position.
 
 Specificity of rules are such that global rules (via `-g`) run before any
 specific defined rules.  For example:

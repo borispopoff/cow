@@ -106,6 +106,9 @@ struct cow_wm {
 	/* Global post-fire cooldown so the post-warp cursor doesn't
 	 * immediately re-arm an adjacent edge. */
 	long pan_global_cooldown_ms;
+	long edgelock_start_ms;
+	int edgelock_edge;
+	struct cow_view *edgelock_view;
 
 	/* River protocol globals */
 	struct river_window_manager_v1 *manager;

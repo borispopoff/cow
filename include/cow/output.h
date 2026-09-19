@@ -129,6 +129,16 @@ struct cow_output {
 	int   pan_fill_level[4];     /* 0..5 currently displayed */
 	void *pan_ctx[4];	     /* pan_frame_ctx*, freed on destroy */
 	bool  pan_entered[4];	     /* pointer is over this frame */
+	
+	/* Edgelock hint input surfaces.  Index: 0=top 1=bottom 2=left 3=right. */
+	struct wl_surface	     *edgelock_surf[4];
+	struct zwlr_layer_surface_v1 *edgelock_lsurf[4];
+	struct cow_shm_buffer	     *edgelock_buf_clear[4];
+	struct cow_shm_buffer	     *edgelock_buf_colour[4];
+	struct cow_shm_buffer	     *edgelock_buf_fill[4][5]; /* 20/40/60/80/100% */
+
+	int   edgelock_fill_level[4];     /* 0..5 currently displayed */
+	void *edgelock_ctx[4];	     /* edgelock_frame_ctx*, freed on destroy */\
 };
 
 /* Create/destroy output wrappers. */

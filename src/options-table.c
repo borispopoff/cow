@@ -494,6 +494,16 @@ const struct cow_option_entry cow_options_table[] = {
 		.hi = 5000,
 	},
 	{
+		.name = "edgelock_delay_ms",
+		.match = COW_OPTION_EXACT,
+		.scope = COW_OPTION_GLOBAL,
+		.action = COW_OPTION_SCALAR_INT,
+		.config_offset = offsetof(struct cow_config, edgelock_delay_ms),
+		.view_offset = COW_OPTION_NO_OFFSET,
+		.lo = 50,
+		.hi = 5000,
+	},
+	{
 		.name = "edge_scroll_modifiers",
 		.match = COW_OPTION_EXACT,
 		.scope = COW_OPTION_GLOBAL,

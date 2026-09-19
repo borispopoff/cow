@@ -262,6 +262,7 @@ cow_config_create(void)
 	config->edge_scroll	      = false;
 	config->edge_scroll_delay_ms = COW_CFG_DEFAULT_EDGE_SCROLL_DELAY;
 	config->edge_scroll_modifiers = 0;
+	config->edgelock_delay_ms = COW_CFG_DEFAULT_EDGELOCK_DELAY;
 	config->raise_on_focus	     = true;
 	config->keyboard_layout_per_window = false;
 	config->preserve_desk_on_output_loss =

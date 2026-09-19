@@ -25,6 +25,7 @@
 #include "cow/compat.h"
 #include "cow/config.h"
 #include "cow/draw.h"
+#include "cow/edgelock.h"
 #include "cow/image.h"
 #include "cow/layer_shell.h"
 #include "cow/memory.h"
@@ -181,8 +182,10 @@ output_handle_wl_output(void	    *data,
 	/* wl_output is now known — try to create pan frames if dimensions
 	 * are also already set and the config has finished loading. */
 	if (!cow_wm.exec_pending && output->wl_output != NULL &&
-	    output->width > 0 && output->height > 0)
+	    output->width > 0 && output->height > 0) {
 		pan_frames_update_output(output);
+		edgelock_frames_update_output(output);
+	}
 }
 
 static void
@@ -230,8 +233,10 @@ output_handle_dimensions(void	    *data,
 	output_background_destroy_resources(output);
 
 	/* Startup creates pan frames once at the end of exec_pending. */
-	if (!cow_wm.exec_pending)
+	if (!cow_wm.exec_pending) {
 		pan_frames_update_output(output);
+		edgelock_frames_update_output(output);
+	}
 	if (changed)
 		cow_wm_schedule_outputs_changed();
 	if (changed)
@@ -620,6 +625,7 @@ cow_output_destroy(struct cow_output *output)
 
 	cow_pointer_input_forget_output(output);
 	pan_frames_destroy_output(output);
+	edgelock_frames_destroy_output(output);
 	cow_layer_shell_fini_output(output);
 	wl_list_remove(&output->wm_link);
 
