@@ -60,7 +60,9 @@ struct dsl_eval_ctx {
 	const char *implicit_target_id;
 };
 
-static struct dsl_env *
+struct dsl_env *dsl_globals;
+
+struct dsl_env *
 env_new(struct dsl_env *parent)
 {
 	struct dsl_env *e = xcalloc(1, sizeof(*e));
@@ -68,7 +70,7 @@ env_new(struct dsl_env *parent)
 	return (e);
 }
 
-static void
+void
 env_free(struct dsl_env *e)
 {
 	for (size_t i = 0; i < e->n; i++) {
@@ -82,6 +84,10 @@ env_free(struct dsl_env *e)
 static void
 env_set(struct dsl_env *e, const char *name, struct state_value *v)
 {
+	if (name[0] == '_') {
+		e = dsl_globals;
+	}
+	
 	for (size_t i = 0; i < e->n; i++) {
 		if (strcmp(e->entries[i].name, name) != 0)
 			continue;
@@ -709,7 +715,7 @@ dsl_eval(struct dsl_ast *ast, struct cmd_q *cmdq, struct dsl_error *err)
 	ctx.cmdq		= cmdq;
 	ctx.err			= err;
 
-	struct dsl_env *env = env_new(NULL);
+	struct dsl_env *env = env_new(dsl_globals);
 	if (cmdq != NULL && cmdq->default_target.window != NULL) {
 		struct state_value *self =
 		    state_snapshot_view(cmdq->default_target.window);
@@ -735,7 +741,7 @@ dsl_eval_record_expr(struct dsl_ast *ast, const struct state_value *record,
 	struct dsl_eval_ctx ctx = { 0 };
 	ctx.err			= err;
 
-	struct dsl_env *env = env_new(NULL);
+	struct dsl_env *env = env_new(dsl_globals);
 	if (record != NULL)
 		env_set(env, "self", (struct state_value *)record);
 

@@ -31,6 +31,9 @@ struct cmd_q;
 struct cow_view;
 struct dsl_ast;
 struct state_value;
+struct dsl_env;
+
+extern struct dsl_env *dsl_globals;
 
 /* Parse / eval error carrier. */
 struct dsl_error {
@@ -73,5 +76,9 @@ bool dsl_eval_view_expr(struct dsl_ast *ast, const struct cow_view *view,
 /* Evaluate an expression with "self" bound to a state record. */
 bool dsl_eval_record_expr(struct dsl_ast *, const struct state_value *, bool *,
     struct dsl_error *);
-
+    
+/* Create a DSL stack frame, externalized so we can access
+ * a global frame */
+ 
+struct dsl_env *env_new(struct dsl_env *);
 #endif /* COW_DSL_H */

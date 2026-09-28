@@ -31,6 +31,7 @@
 #include "cow/command.h"
 #include "cow/config.h"
 #include "cow/diagnostics.h"
+#include "cow/dsl.h"
 #include "cow/ipc.h"
 #include "cow/log.h"
 #include "cow/memory.h"
@@ -122,6 +123,7 @@ main(int argc, char *argv[])
 	wl_list_init(&cow_wm.menu_graveyard);
 	wl_list_init(&cow_wm.views);
 	wl_list_init(&cow_wm.outputs);
+	dsl_globals = env_new(NULL);
 
 	/*
 	 * Resolve the config path: use the explicit -c path if given,
