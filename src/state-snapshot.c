@@ -125,6 +125,28 @@ rec_set_container_location(struct state_value *r, const struct cow_container *c)
 	rec_set_number(r, "desk", c->desk ? c->desk->nr : -1);
 }
 
+static struct state_value *
+snapshot_layout(const struct cow_container_layout *node)
+{
+	struct state_value *r = state_value_record();
+	const struct cow_container_pane *pane =
+	    wl_container_of(node, pane, layout);
+
+	if (node->axis == COW_CONTAINER_LEAF) {
+		rec_set_number(r, "pane", pane->id);
+	} else {
+		rec_set_string(r, "axis",
+		    node->axis == COW_CONTAINER_HORIZONTAL ? "horizontal" : "vertical");
+		rec_set_number(r, "share", node->share);
+		for (int i = 0; i < 2; i++) {
+			struct state_value *child = snapshot_layout(node->child[i]);
+			state_record_set(r, i == 0 ? "first" : "second", child);
+			state_value_unref(child);
+		}
+	}
+	return r;
+}
+
 struct state_value *
 state_snapshot_container(const struct cow_container *c)
 {
@@ -137,6 +159,10 @@ state_snapshot_container(const struct cow_container *c)
 		panes++;
 	rec_set_container_id(r, "id", c);
 	rec_set_string(r, "name", c->name);
+	rec_set_bool(r, "attached", c->attached);
+	struct state_value *layout = snapshot_layout(&c->root->layout);
+	state_record_set(r, "layout", layout);
+	state_value_unref(layout);
 	rec_set_bool(r, "persistent", c->persistent);
 	rec_set_string(r, "active_window_id",
 	    active ? active->identifier : NULL);

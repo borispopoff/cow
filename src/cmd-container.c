@@ -177,12 +177,12 @@ container_direction(const char *edge, enum cow_container_axis *axis,
 
 struct cmd_entry cmd_container_entry = {
 	"window-container",
-	"t:s:e:f:N:G:B:b:z:o:v:arcqnpRPHUEDTA",
+	"t:s:e:f:N:G:B:b:z:o:v:marcqnpRPHUEDTA",
 	0,
 	0,
 	"[-t target | -G name] [-b pane] [-s source] "
 	"[-E -N name [-B pane] | -E -e direction [-B pane] | -D | "
-	"-N name | -B pane-name | -a | -e direction | -f direction | "
+	"-N name | -B pane-name | -a | -m [-e direction] | -e direction | -f direction | "
 	"-z column|container|off | -o clockwise|anticlockwise|180 | "
 	"-v on|off|toggle|menu | -T [-A] | -rcqnpRPHU]",
 	cmd_container_exec,
@@ -194,10 +194,11 @@ cmd_container_exec(struct cmd *self, struct cmd_q *cmdq)
 {
 	struct args *args = self->args;
 	unsigned     actions = 0;
-	for (const char *flag = "arcqnpRPHUTzovfED"; *flag; flag++)
+	for (const char *flag = "marcqnpRPHUTzovfED"; *flag; flag++)
 		actions += args_has(args, *flag) != 0;
 	/* -e qualifies an add, and -N/-B name an empty layout or pane. */
-	if (args_has(args, 'e') && !args_has(args, 'a') && !args_has(args, 'E'))
+	if (args_has(args, 'e') && !args_has(args, 'a') &&
+	    !args_has(args, 'E') && !args_has(args, 'm'))
 		actions++;
 	if (!args_has(args, 'E'))
 		actions += (args_has(args, 'N') != 0) +
@@ -205,7 +206,9 @@ cmd_container_exec(struct cmd *self, struct cmd_q *cmdq)
 	if (actions != 1 || (args_has(args, 'A') && !args_has(args, 'T')) ||
 	    (args_has(args, 's') &&
 		(args_has(args, 'E') ||
-		    (!args_has(args, 'a') && !args_has(args, 'e'))))) {
+		    (!args_has(args, 'a') && !args_has(args, 'e') &&
+			!args_has(args, 'm')))) ||
+	    (args_has(args, 'm') && !args_has(args, 's'))) {
 		cmdq_error(cmdq,
 		    "container: specify one action with its supported options");
 		return CMD_RETURN_ERROR;
@@ -407,6 +410,34 @@ cmd_container_exec(struct cmd *self, struct cmd_q *cmdq)
 		cmdq_error(cmdq,
 		    "container: this action requires a populated pane");
 		return CMD_RETURN_ERROR;
+	}
+	if (args_has(args, 'm')) {
+		enum cow_container_axis axis = COW_CONTAINER_LEAF;
+		bool before = false;
+		if (args_has(args, 'e') &&
+		    !container_direction(args_get(args, 'e'), &axis, &before)) {
+			cmdq_error(cmdq,
+			    "container: expected left, right, up or down");
+			return CMD_RETURN_ERROR;
+		}
+		struct cow_view *source = cmdq->source.window;
+		struct cow_view *pending_focus = cow_wm.pending_focus;
+		/* Native pane dragging activates the moved pane. An IPC editor
+		 * should retain its focus, unless merging removes the currently
+		 * focused empty placeholder itself.
+		 */
+		bool removes_focus = axis == COW_CONTAINER_LEAF &&
+		    target->container_placeholder &&
+		    (target == pending_focus || target == cow_wm.focused_view);
+		if (!source || !cow_container_rearrange(target, source, axis,
+			before)) {
+			cmdq_error(cmdq,
+			    "container: cannot rearrange these panes");
+			return CMD_RETURN_ERROR;
+		}
+		if (!removes_focus)
+			cow_wm.pending_focus = pending_focus;
+		return CMD_RETURN_NORMAL;
 	}
 	if (args_has(args, 'z')) {
 		const char	       *value = args_get(args, 'z');

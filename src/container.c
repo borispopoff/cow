@@ -1879,7 +1879,8 @@ cow_container_rearrange(struct cow_view *target, struct cow_view *source,
 	struct cow_container_pane *to	= cow_view_pane(target);
 	if (!c || c->attached || cow_view_container(target) != c || !from ||
 	    !to || from == to || source->closed || target->closed ||
-	    zoomed_pane(c) != NULL || source->container_placeholder ||
+	    zoomed_pane(c) != NULL ||
+	    (source->container_placeholder && axis == COW_CONTAINER_LEAF) ||
 	    !from->layout.parent ||
 	    (axis != COW_CONTAINER_LEAF && axis != COW_CONTAINER_HORIZONTAL &&
 		axis != COW_CONTAINER_VERTICAL))

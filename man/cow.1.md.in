@@ -2511,6 +2511,19 @@ when necessary. Lowering those minima does not automatically shrink it.
     +-------------------+-------------------+
     ```
 
+**window-container -m -s** *source* \[**-e** *left|right|up|down*\]
+
+: Move the source's whole pane, including all its tabs, beside the target
+  pane. Without **-e**, merge its tabs into the target pane instead. Both
+  panes must belong to the same container. Empty panes can be moved with
+  **-e**, but cannot be merged into another pane.
+  Zoomed layouts cannot be rearranged. Invalid moves leave the layout
+  unchanged. This does not focus the window or switch desks/pages.
+
+    ```text
+    window-container -G work -b editor -s %terminal -m -e right
+    ```
+
 **window-container -a**
 
 : Add *source* to *target*'s container. If neither window is already in

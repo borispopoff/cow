@@ -832,6 +832,12 @@ main(void)
 	struct state_value *group = containers->u.list.items[0];
 	CHECK(state_record_get(group, "window_count")->u.n == 3);
 	CHECK(state_record_get(group, "pane_count")->u.n == 2);
+	struct state_value *layout = state_record_get(group, "layout");
+	CHECK(strcmp(state_record_get(layout, "axis")->u.s, "vertical") == 0 ||
+	    strcmp(state_record_get(layout, "axis")->u.s, "horizontal") == 0);
+	CHECK(state_record_get(layout, "share")->u.n == c->root->layout.share);
+	CHECK(state_record_get(state_record_get(layout, "first"), "pane") != NULL);
+	CHECK(state_record_get(state_record_get(layout, "second"), "pane") != NULL);
 	CHECK(state_value_truthy(state_record_get(group, "split")));
 	struct state_value *pane_record = state_snapshot_pane(c,
 	    cow_view_pane(&a));
@@ -1571,8 +1577,30 @@ main(void)
 		    COW_CONTAINER_HORIZONTAL, false));
 		struct cow_box		   original = c->frame;
 		struct cow_container_pane *moving   = cow_view_pane(&panes[0]);
-		CHECK(cow_container_rearrange(&panes[1], &panes[0],
-		    COW_CONTAINER_VERTICAL, false));
+		panes[0].identifier = "editor-source";
+		panes[1].identifier = "editor-target";
+		wl_list_insert(&cow_wm.views, &panes[0].wm_link);
+		wl_list_insert(&cow_wm.views, &panes[1].wm_link);
+		wl_list_insert(&cow_wm.outputs, &output.wm_link);
+		cow_wm.pending_focus = &a;
+		check_command_result("window-container -m -t '#editor-target'",
+		    false);
+		check_command("window-container -m -t '#editor-target' "
+		    "-s '#editor-source' -e down");
+		CHECK(cow_wm.pending_focus == &a);
+		/* Empty placeholders may move, but cannot merge into app tabs. */
+		panes[1].container_placeholder = true;
+		check_command_result("window-container -m -t '#editor-source' "
+		    "-s '#editor-target'", false);
+		check_command("window-container -m -t '#editor-source' "
+		    "-s '#editor-target' -e up");
+		CHECK(cow_wm.pending_focus == &a);
+		panes[1].container_placeholder = false;
+		check_command_result("window-container -m -t '#editor-source' "
+		    "-s '#editor-source'", false);
+		wl_list_remove(&panes[0].wm_link);
+		wl_list_remove(&panes[1].wm_link);
+		wl_list_remove(&output.wm_link);
 		CHECK(cow_view_pane(&panes[0]) == moving);
 		CHECK(
 		    cow_view_pane(&panes[2]) == moving && moving->n_tabs == 2);
