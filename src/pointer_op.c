@@ -1105,9 +1105,6 @@ op_finalize(struct cow_seat *seat, struct cow_view *view)
 		if (finished_type == COW_POINTER_OP_MOVE)
 			cow_rule_fire(COW_RULE_ON_MOVE, view, view->desk,
 			    view->output);
-		else if (finished_type == COW_POINTER_OP_RESIZE)
-			cow_rule_fire(COW_RULE_ON_RESIZE, view, view->desk,
-			    view->output);
 	}
 	if (!seat->op.cancelled && finished_type == COW_POINTER_OP_MOVE) {
 		for (size_t i = 0; i < seat->op.group_count; i++) {

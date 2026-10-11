@@ -972,7 +972,7 @@ The following table shows which events are available:
 |:---|:---|
 | **on-map** | Fired when a window appears on the screen. |
 | **on-move** | Fired when a window is moved. |
-| **on-resize** | Fired when a window is resized. |
+| **on-resize** | Fired whenever a mapped window's content size changes, including application-requested resizes, keyboard steps and each accepted step of an interactive resize. Initial mapping and unchanged sizes do not fire it. |
 | **on-shade** | Fired when a window is shaded. |
 | **on-unshade** | Fired when a window is unshaded. |
 | **on-fullscreen** | Fired when a window enters fullscreen mode. |

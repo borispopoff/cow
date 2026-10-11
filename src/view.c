@@ -955,6 +955,13 @@ window_handle_dimensions(void *data, __unused struct river_window_v1 *rw,
 
 	view_refit_maximized(view);
 
+	/* All resize paths converge on River's accepted dimensions. Report
+	 * actual changes, including drag steps, but not initial mapping or
+	 * repeated notifications for the same size.
+	 */
+	if (changed && !first_dims && !view->closed)
+		cow_rule_fire(COW_RULE_ON_RESIZE, view, view->desk, view->output);
+
 	/*
 	 * Notify status clients (cowpager, cowbar, ...) so that
 	 * window-thumbnail miniatures and any size-derived UI track
