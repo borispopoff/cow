@@ -20,6 +20,10 @@ namespace eval viewer {
     variable timer ""
     variable stream ""
     variable previous ""
+    variable selected_window ""
+    variable regions {}
+    variable drag {}
+    variable drop {}
     variable message "Connecting to CoW…"
 }
 
@@ -73,8 +77,9 @@ proc viewer::schedule {} {
 proc viewer::refresh {} {
     variable timer
     variable busy
+    variable drag
     set timer ""
-    if {$busy} { schedule; return }
+    if {$busy || $drag ne ""} { schedule; return }
     set busy 1
     request {show -a container} [list viewer::received container]
 }
@@ -83,6 +88,11 @@ proc viewer::received {topic ok data} {
     variable busy
     variable pending
     variable message
+    variable drag
+    if {$topic eq "window" && $drag ne ""} {
+        after 100 [list viewer::received $topic $ok $data]
+        return
+    }
     if {!$ok} {
         set busy 0
         set message $data
@@ -113,7 +123,7 @@ proc viewer::received {topic ok data} {
                 set selected [lindex [.body.list children {}] 0]
             }
             if {$selected ne ""} { .body.list selection set $selected }
-            set message "Click a tab, pane or window entry to focus it. Hidden panes are listed below."
+            set message "Drag pane bodies: edge = split, centre = merge tabs. Escape cancels. Selection stays here."
             draw
         }
     }
@@ -126,6 +136,96 @@ proc viewer::focus {id} {
 proc viewer::focused {ok data} {
     variable message
     if {!$ok} { set message $data } else { schedule }
+}
+
+proc viewer::select_window {id} {
+    variable selected_window
+    set selected_window $id
+    if {[.body.right.tabs exists "window:$id"] &&
+        [.body.right.tabs selection] ne [list "window:$id"]} {
+        .body.right.tabs selection set "window:$id"
+    }
+    .toolbar.focus configure -state [expr {$id eq "" ? "disabled" : "normal"}]
+}
+
+proc viewer::drag_start {pane id empty x y} {
+    variable drag
+    select_window $id
+    set drag [list $pane $id $x $y $empty]
+}
+
+proc viewer::drag_motion {x y} {
+    variable drag
+    variable drop
+    variable regions
+    variable message
+    set c .body.right.canvas
+    $c delete drop-preview
+    set drop {}
+    if {$drag eq ""} { return }
+    lassign $drag source id startx starty empty
+    if {abs($x-$startx)+abs($y-$starty) < 6} { return }
+    dict for {pane region} $regions {
+        lassign $region left top width height target
+        if {$pane == $source || $target eq "" || $target eq "null" ||
+            $x < $left || $x >= $left+$width || $y < $top || $y >= $top+$height} { continue }
+        set right [expr {$left+$width}]
+        set bottom [expr {$top+$height}]
+        set nx [expr {($x-$left)/double($width)}]
+        set ny [expr {($y-$top)/double($height)}]
+        set nearest [expr {min($nx,1-$nx,$ny,1-$ny)}]
+        set edge ""
+        if {$nearest < 0.25} {
+            if {$nearest == $nx} {
+                set edge left
+                set right [expr {$left+$width/2}]
+            } elseif {$nearest == 1-$nx} {
+                set edge right
+                set left [expr {$left+$width/2}]
+            } elseif {$nearest == $ny} {
+                set edge up
+                set bottom [expr {$top+$height/2}]
+            } else {
+                set edge down
+                set top [expr {$top+$height/2}]
+            }
+        }
+        if {$empty && $edge eq ""} {
+            set message "Move an empty pane to an edge; it has no tabs to merge."
+            return
+        }
+        set drop [list $target $edge]
+        set message [expr {$edge eq "" ? "Release to merge this pane's tabs into the target." :
+            "Release to move this pane $edge of the target (left/right moves beside its column)."}]
+        $c create rectangle $left $top $right $bottom -outline #2879bd \
+            -width 3 -dash {5 3} -tags drop-preview
+        break
+    }
+}
+
+proc viewer::drag_end {x y} {
+    variable drag
+    variable drop
+    if {$drag eq ""} { return }
+    drag_motion $x $y
+    set source [lindex $drag 1]
+    set destination $drop
+    cancel_drag
+    if {$destination eq ""} { return }
+    lassign $destination target edge
+    # Identifiers come from CoW, not titles/names; quote # selectors so
+    # older moocow argument joining cannot turn them into comments.
+    set command "window-container -m -t '#$target' -s '#$source'"
+    if {$edge ne ""} { append command " -e $edge" }
+    request [list $command] viewer::focused
+}
+
+proc viewer::cancel_drag {} {
+    variable drag
+    variable drop
+    set drag {}
+    set drop {}
+    .body.right.canvas delete drop-preview
 }
 
 proc viewer::window_title {window} {
@@ -167,7 +267,7 @@ proc viewer::tab_strip {canvas members active x y width height} {
                 -text [tab_label [window_title $window] [expr {$step-10}]] \
                 -font TkDefaultFont -fill $fg -tags $tag
         }
-        $canvas bind $tag <Button-1> [list viewer::focus $id]
+        $canvas bind $tag <Button-1> [list viewer::select_window $id]
         incr index
     }
     return $height
@@ -178,6 +278,10 @@ proc viewer::draw {} {
     variable containers
     variable panes
     variable windows
+    variable regions
+    variable drag
+    if {$drag ne ""} { return }
+    set regions {}
     set canvas .body.right.canvas
     $canvas delete all
     .body.right.tabs delete [.body.right.tabs children {}]
@@ -239,6 +343,7 @@ proc viewer::draw {} {
         set width [expr {[dict get $box width]*$scale}]
         set height [expr {[dict get $box height]*$scale}]
         if {$width <= 0 || $height <= 0} { continue }
+        dict set regions $id [list $x $y $width $height $active]
         set colour [expr {$focused ? "#8ac9c2" : "#eeeeee"}]
         $canvas create rectangle $x $y [expr {$x+$width}] [expr {$y+$height}] \
             -fill $colour -outline #555555 -tags $row
@@ -249,7 +354,7 @@ proc viewer::draw {} {
                 -text $title -width [expr {$width-12}] -tags $row
         }
         if {$active ne "" && $active ne "null"} {
-            $canvas bind $row <Button-1> [list viewer::focus $active]
+            $canvas bind $row <Button-1> [list viewer::drag_start $id $active $empty %x %y]
         }
     }
 }
@@ -285,14 +390,24 @@ proc viewer::status {} {
     }
 }
 
+source [file join [file dirname [info script]] cowcontainers-draft.tcl]
+source [file join [file dirname [info script]] cowcontainers-edit.tcl]
+
 wm title . "CoW containers"
 wm geometry . 900x600
 wm minsize . 580 380
 ttk::frame .toolbar -padding 8
 ttk::label .toolbar.title -text "Container layouts"
+ttk::button .toolbar.new -text "New layout…" -command draft::open
+ttk::button .toolbar.edit -text "Edit layout…" -command draft::edit
 ttk::button .toolbar.refresh -text Refresh -command viewer::schedule
+ttk::button .toolbar.focus -text "Focus selected" -state disabled \
+    -command {if {$viewer::selected_window ne ""} {viewer::focus $viewer::selected_window}}
 pack .toolbar.title -side left
+pack .toolbar.new -side left -padx 8
+pack .toolbar.edit -side left
 pack .toolbar.refresh -side right
+pack .toolbar.focus -side right -padx 8
 pack .toolbar -fill x
 ttk::panedwindow .body -orient horizontal
 ttk::treeview .body.list -columns {output desk} -show {tree headings} -selectmode browse
@@ -315,12 +430,20 @@ pack .body -fill both -expand true
 ttk::label .status -textvariable viewer::message -padding 8 -wraplength 850
 pack .status -fill x
 bind .body.list <<TreeviewSelect>> {
-    set viewer::selected [lindex [.body.list selection] 0]
+    set choice [lindex [.body.list selection] 0]
+    if {$choice ne $viewer::selected} {
+        viewer::cancel_drag
+        viewer::select_window ""
+        set viewer::selected $choice
+    }
     viewer::draw
 }
 bind .body.right.canvas <Configure> {viewer::draw}
+bind .body.right.canvas <B1-Motion> {viewer::drag_motion %x %y}
+bind .body.right.canvas <ButtonRelease-1> {viewer::drag_end %x %y}
+bind . <Escape> {viewer::cancel_drag; viewer::draw}
 bind .body.right.tabs <<TreeviewSelect>> {
     set item [lindex [.body.right.tabs selection] 0]
-    if {[string match window:* $item]} { viewer::focus [string range $item 7 end] }
+    if {[string match window:* $item]} { viewer::select_window [string range $item 7 end] }
 }
 viewer::connect
