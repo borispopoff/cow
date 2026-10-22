@@ -39,7 +39,8 @@
 #include "cow/module_draw.h"
 #include "cow/module_theme.h"
 #include "cow/output_selector.h"
-#include "cow/module_shm.h"
+#include "cow/shm_buffer.h"
+#include "cow/wayland_events.h"
 #include "cow/module_snapshot.h"
 #include "cow/module_status.h"
 #include "cow/text.h"
@@ -184,7 +185,7 @@ static struct cow_module_cursor cursor;
 static struct wl_surface    *surface;
 static struct xdg_surface   *xdg_surface;
 static struct xdg_toplevel  *xdg_toplevel;
-static struct cow_module_shm_buffer buffers[2];
+static struct cow_shm_buffer buffers[2];
 
 static struct tracked_output **tracked;
 static int		     n_tracked;
@@ -1543,7 +1544,7 @@ draw_icon(cairo_t *cr, const char *path, int x, int y, int size)
 static void
 do_render(const state_t *st)
 {
-	struct cow_module_shm_buffer *buf;
+	struct cow_shm_buffer *buf;
 	cairo_surface_t *cs;
 	cairo_t		*cr;
 	int		 column_major;
@@ -1612,7 +1613,7 @@ do_render(const state_t *st)
 			win_h = max_h;
 	}
 
-	buf = cow_module_shm_buffer_next(buffers,
+	buf = cow_shm_buffer_next(buffers,
 	    sizeof(buffers) / sizeof(buffers[0]), wl_shm, PROG, win_w, win_h);
 	if (buf == NULL) {
 		redraw_pending = true;
@@ -1620,7 +1621,7 @@ do_render(const state_t *st)
 	}
 	redraw_pending = false;
 
-	cs = cairo_image_surface_create_for_data(buf->data, CAIRO_FORMAT_ARGB32,
+	cs = cairo_image_surface_create_for_data((unsigned char *)buf->data, CAIRO_FORMAT_ARGB32,
 	    win_w, win_h, win_w * 4);
 	cr = cairo_create(cs);
 	PangoFontDescription *font =
@@ -1698,9 +1699,7 @@ do_render(const state_t *st)
 	cairo_surface_flush(cs);
 	cairo_surface_destroy(cs);
 
-	buf->busy = true;
-	wl_surface_attach(surface, buf->buffer, 0, 0);
-	wl_surface_damage_buffer(surface, 0, 0, win_w, win_h);
+	cow_shm_buffer_attach(buf, surface);
 	wl_surface_commit(surface);
 
 	apply_anchor(st, out);
@@ -1876,10 +1875,9 @@ handle_status_line(const char *line, __unused void *data)
 }
 
 static void
-wayland_cb(__unused evutil_socket_t fd, __unused short events,
-    __unused void *data)
+wayland_cb(__unused void *data, bool ok)
 {
-	if (wl_display_dispatch(display) < 0)
+	if (!ok)
 		running = 0;
 	else if (redraw_pending)
 		render_current_state();
@@ -2232,7 +2230,7 @@ main(int argc, char **argv)
 	bool		    config_loaded = false;
 	struct wl_registry *reg;
 	struct event_base  *base;
-	struct event	   *wl_ev = NULL;
+	struct cow_wayland_events wl_events = {0};
 
 	if (!cow_module_config_instances_init(&config_instances, PROG,
 		SHOW_INDEX_ENV))
@@ -2288,24 +2286,22 @@ main(int argc, char **argv)
 		fprintf(stderr, "%s: failed to initialise event loop\n", PROG);
 		return 1;
 	}
-	wl_ev = event_new(base, wl_display_get_fd(display), EV_READ | EV_PERSIST,
+	bool wl_ready = cow_wayland_events_init(&wl_events, base, display,
 	    wayland_cb, NULL);
-	if (wl_ev == NULL || event_add(wl_ev, NULL) < 0 ||
-	    !cow_module_status_stream_init(&status_stream, base, PROG,
+	if (!wl_ready || !cow_module_status_stream_init(&status_stream, base, PROG,
 	    handle_status_line, NULL)) {
 		fprintf(stderr, "%s: failed to add events\n", PROG);
 		running = 0;
 	}
 
 	while (running) {
-		if (wl_display_flush(display) < 0 && errno != EAGAIN)
+		if (!cow_wayland_events_flush(&wl_events))
 			break;
 		if (event_base_loop(base, EVLOOP_ONCE) < 0)
 			break;
 	}
 
-	if (wl_ev != NULL)
-		event_free(wl_ev);
+	cow_wayland_events_fini(&wl_events);
 	cow_module_status_stream_fini(&status_stream);
 	event_base_free(base);
 
@@ -2323,7 +2319,7 @@ main(int argc, char **argv)
 	cow_image_cache_clear(&icon_cache);
 	if (seat != NULL)
 		wl_seat_destroy(seat);
-	cow_module_shm_buffers_destroy(buffers,
+	cow_shm_buffers_fini(buffers,
 	    sizeof(buffers) / sizeof(buffers[0]));
 	for (int i = 0; i < n_tracked; i++) {
 		if (tracked[i]->wl_output != NULL)

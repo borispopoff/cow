@@ -369,3 +369,21 @@ cow_unix_listen(const char *name, char *path_out, size_t path_cap, int backlog)
 
 	return fd;
 }
+
+bool
+cow_parse_bool(const char *s, bool *out)
+{
+	if (s == NULL || out == NULL)
+		return false;
+	if (strcmp(s, "true") == 0 || strcmp(s, "yes") == 0 ||
+	    strcmp(s, "on") == 0 || strcmp(s, "1") == 0) {
+		*out = true;
+		return true;
+	}
+	if (strcmp(s, "false") == 0 || strcmp(s, "no") == 0 ||
+	    strcmp(s, "off") == 0 || strcmp(s, "0") == 0) {
+		*out = false;
+		return true;
+	}
+	return false;
+}

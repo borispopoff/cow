@@ -123,6 +123,7 @@ srcs = [
     'src/selection.c',
     'src/seat.c',
     'src/shm.c',
+    'src/shm_buffer.c',
     'src/shm_util.c',
     'src/stack.c',
     'src/state.c',
@@ -141,6 +142,7 @@ srcs = [
     'src/container_layout.c',
     'src/virtual_keyboard.c',
     'src/wm.c',
+    'src/wayland_events.c',
     'src/xpm.c',
     'vendor/cow_log.c',
     'vendor/cJSON.c',
@@ -670,6 +672,8 @@ test('module-draw', module_draw_test)
 
 shared_utils_test = executable('test-shared-utils',
     'tests/shared-utils.c',
+    'src/module_config.c',
+    'src/util.c',
     'src/json_util.c',
     'src/shm_util.c',
     'vendor/cJSON.c',
@@ -677,6 +681,22 @@ shared_utils_test = executable('test-shared-utils',
     dependencies: all_deps,
 )
 test('shared-utils', shared_utils_test)
+
+shm_buffer_test = executable('test-shm-buffer',
+    'tests/shm-buffer.c',
+    'src/shm_util.c',
+    include_directories: include_dirs,
+    dependencies: all_deps,
+)
+test('shm-buffer', shm_buffer_test)
+
+wayland_events_test = executable('test-wayland-events',
+    'tests/wayland-events.c',
+    'src/wayland_events.c',
+    include_directories: include_dirs,
+    dependencies: [libevent, wayland_client],
+)
+test('wayland-events', wayland_events_test)
 
 state_value_test = executable('test-state-value',
     'tests/state-value.c',

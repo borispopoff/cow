@@ -16,13 +16,15 @@ buttons_deps = [
 
 buttons_common_sources = [
     '../../src/colour.c',
+    '../../src/json_util.c',
     '../../src/image.c',
     '../../src/icon_lookup.c',
     '../../src/xpm.c',
     '../../src/memory.c',
     '../../src/module.c',
     '../../src/module_status.c',
-    '../../src/module_shm.c',
+    '../../src/shm_buffer.c',
+    '../../src/wayland_events.c',
     '../../src/shm_util.c',
     '../../src/module_cursor.c',
     '../../src/module_config.c',

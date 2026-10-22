@@ -31,6 +31,7 @@
 #include "cow/output.h"
 #include "cow/seat.h"
 #include "cow/shm.h"
+#include "cow/update.h"
 #include "cow/titlebar.h"
 #include "cow/view.h"
 #include "cow/wm.h"
@@ -63,6 +64,14 @@ struct draw_exec_state {
 };
 
 static struct draw_exec_state draw_exec;
+
+static void
+draw_buffer_released(__unused struct cow_shm_buffer *buffer,
+    __unused void *data)
+{
+	if (draw_exec.dirty)
+		cow_update_request(COW_UPDATE_MANAGE);
+}
 
 static bool draw_exec_create(void);
 static void draw_exec_destroy_overlay(void);
@@ -246,9 +255,8 @@ cow_draw_exec_render(void)
 	draw_exec_draw();
 	draw_exec.dirty = false;
 
-	wl_surface_attach(draw_exec.surface, draw_exec.buffer->buffer, 0, 0);
-	wl_surface_damage_buffer(draw_exec.surface, 0, 0,
-	    draw_exec.buffer_w, draw_exec.buffer_h);
+	draw_exec.buffer->released = draw_buffer_released;
+	cow_shm_buffer_attach(draw_exec.buffer, draw_exec.surface);
 	river_shell_surface_v1_sync_next_commit(draw_exec.shell);
 	wl_surface_commit(draw_exec.surface);
 }

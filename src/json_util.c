@@ -17,6 +17,9 @@
 #include "cow/json_util.h"
 
 #include <stddef.h>
+#include <limits.h>
+#include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 bool
@@ -27,7 +30,17 @@ cow_json_get_int(const cJSON *obj, const char *key, long long *out)
 	cJSON *v = cJSON_GetObjectItem((cJSON *)obj, key);
 	if (!cJSON_IsNumber(v))
 		return false;
-	*out = (long long)v->valuedouble;
+	double number = v->valuedouble;
+	/* LLONG_MAX rounds up in double precision. Use an exclusive upper
+	 * bound so that rounding cannot admit an out-of-range conversion.
+	 */
+	double upper = (double)(LLONG_MAX / 2 + 1) * 2.0;
+	if (!isfinite(number) || number < (double)LLONG_MIN || number >= upper)
+		return false;
+	long long value = (long long)number;
+	if ((double)value != number)
+		return false;
+	*out = value;
 	return true;
 }
 
@@ -40,6 +53,42 @@ cow_json_get_double(const cJSON *obj, const char *key, double *out)
 	if (!cJSON_IsNumber(v))
 		return false;
 	*out = v->valuedouble;
+	return true;
+}
+
+int
+cow_json_int(const cJSON *obj, const char *key, int fallback)
+{
+	long long value;
+	return cow_json_get_int(obj, key, &value) &&
+	    value >= INT_MIN && value <= INT_MAX ? (int)value : fallback;
+}
+
+/* Decode x/y/width/height with an optional prefix, such as "frame_".
+ * Reject incomplete boxes and edges that cannot be represented as ints.
+ */
+bool
+cow_json_get_box(const cJSON *obj, const char *prefix, struct cow_box *out)
+{
+	const char *fields[] = { "x", "y", "width", "height" };
+	int values[4];
+	if (out == NULL || prefix == NULL)
+		return false;
+	for (size_t i = 0; i < 4; i++) {
+		char key[64];
+		int n = snprintf(key, sizeof(key), "%s%s", prefix, fields[i]);
+		long long value;
+		if (n < 0 || (size_t)n >= sizeof(key) ||
+		    !cow_json_get_int(obj, key, &value) ||
+		    value < INT_MIN || value > INT_MAX)
+			return false;
+		values[i] = (int)value;
+	}
+	if (values[2] < 0 || values[3] < 0 ||
+	    (int64_t)values[0] + values[2] > INT_MAX ||
+	    (int64_t)values[1] + values[3] > INT_MAX)
+		return false;
+	*out = (struct cow_box){ values[0], values[1], values[2], values[3] };
 	return true;
 }
 

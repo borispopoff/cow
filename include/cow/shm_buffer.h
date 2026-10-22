@@ -13,30 +13,41 @@
  * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
-#if !defined(COW_MODULE_SHM_H)
-#define COW_MODULE_SHM_H
+#if !defined(COW_SHM_BUFFER_H)
+#define COW_SHM_BUFFER_H
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include <wayland-client.h>
 
-struct cow_module_shm_buffer {
+struct cow_shm_buffer {
 	struct wl_buffer *buffer;
-	void             *data;
+	uint32_t         *data;
 	size_t            size;
 	int               width;
 	int               height;
 	int               stride;
 	bool              busy;
+	/* Optional notification after the compositor releases mutable pixels.
+	 * The callback may destroy the buffer; the listener does not reuse it.
+	 */
+	void (*released)(struct cow_shm_buffer *, void *);
+	void *release_data;
 };
 
-bool cow_module_shm_buffer_create(struct cow_module_shm_buffer *,
+bool cow_shm_buffer_init(struct cow_shm_buffer *,
     struct wl_shm *, const char *, int, int);
-void cow_module_shm_buffer_destroy(struct cow_module_shm_buffer *);
-struct cow_module_shm_buffer *cow_module_shm_buffer_next(
-    struct cow_module_shm_buffer *, size_t, struct wl_shm *, const char *,
+void cow_shm_buffer_fini(struct cow_shm_buffer *);
+struct cow_shm_buffer *cow_shm_buffer_next(
+    struct cow_shm_buffer *, size_t, struct wl_shm *, const char *,
     int, int);
-void cow_module_shm_buffers_destroy(struct cow_module_shm_buffer *, size_t);
+void cow_shm_buffers_fini(struct cow_shm_buffer *, size_t);
 
-#endif /* COW_MODULE_SHM_H */
+/* Mark mutable pixels busy and attach/damage them. The caller commits after
+ * applying its protocol-specific synchronization and surface state.
+ */
+void cow_shm_buffer_attach(struct cow_shm_buffer *, struct wl_surface *);
+
+#endif /* COW_SHM_BUFFER_H */

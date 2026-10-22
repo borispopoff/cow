@@ -33,7 +33,8 @@
 #include "cow/module.h"
 #include "cow/module_config.h"
 #include "cow/module_draw.h"
-#include "cow/module_shm.h"
+#include "cow/shm_buffer.h"
+#include "cow/wayland_events.h"
 #include "cow/module_status.h"
 #include "cow/module_theme.h"
 #include "cow/text.h"
@@ -126,7 +127,7 @@ static struct xdg_wm_base *xdg_wm_base;
 static struct wl_surface *surface;
 static struct xdg_surface *xdg_surface;
 static struct xdg_toplevel *xdg_toplevel;
-static struct cow_module_shm_buffer buffers[2];
+static struct cow_shm_buffer buffers[2];
 static struct event_base *event_base;
 static struct event *timer_event;
 static struct cow_module_status_stream status_stream;
@@ -800,11 +801,11 @@ render(void)
 {
 	if (!configured || width <= 0 || height <= 0)
 		return;
-	struct cow_module_shm_buffer *buf = cow_module_shm_buffer_next(buffers,
+	struct cow_shm_buffer *buf = cow_shm_buffer_next(buffers,
 	    sizeof(buffers) / sizeof(buffers[0]), wl_shm, PROG, width, height);
 	if (buf == NULL)
 		return;
-	cairo_surface_t *image = cairo_image_surface_create_for_data(buf->data,
+	cairo_surface_t *image = cairo_image_surface_create_for_data((unsigned char *)buf->data,
 	    CAIRO_FORMAT_ARGB32, width, height, buf->stride);
 	cairo_t *cr = cairo_create(image);
 	cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -827,9 +828,7 @@ render(void)
 	cairo_surface_destroy(image);
 	if (frame_callback == NULL)
 		request_frame(false);
-	buf->busy = true;
-	wl_surface_attach(surface, buf->buffer, 0, 0);
-	wl_surface_damage_buffer(surface, 0, 0, width, height);
+	cow_shm_buffer_attach(buf, surface);
 	wl_surface_commit(surface);
 }
 
@@ -890,10 +889,9 @@ reload_cb(__unused evutil_socket_t signal, __unused short events,
 }
 
 static void
-wayland_cb(__unused evutil_socket_t fd, __unused short events,
-	    __unused void *data)
+wayland_cb(__unused void *data, bool ok)
 {
-	if (wl_display_dispatch(display) < 0)
+	if (!ok)
 		running = false;
 }
 
@@ -1067,20 +1065,20 @@ main(int argc, char **argv)
 		fprintf(stderr, "%s: cannot initialise status stream\n", PROG);
 		return 1;
 	}
-	struct event *wayland_event = event_new(event_base,
-	    wl_display_get_fd(display), EV_READ | EV_PERSIST, wayland_cb, NULL);
+	struct cow_wayland_events wl_events = {0};
+	bool wl_ready = cow_wayland_events_init(&wl_events, event_base, display,
+	    wayland_cb, NULL);
 	timer_event = evtimer_new(event_base, timer_cb, NULL);
 	struct event *reload_event = evsignal_new(event_base, SIGHUP, reload_cb,
 	    NULL);
-	if (wayland_event == NULL || timer_event == NULL ||
-	    reload_event == NULL || event_add(wayland_event, NULL) < 0 ||
-	    event_add(reload_event, NULL) < 0) {
+	if (!wl_ready || timer_event == NULL ||
+	    reload_event == NULL || event_add(reload_event, NULL) < 0) {
 		fprintf(stderr, "%s: cannot initialise event loop\n", PROG);
 		return 1;
 	}
 	schedule_tick();
 	while (running) {
-		if (wl_display_flush(display) < 0 && errno != EAGAIN)
+		if (!cow_wayland_events_flush(&wl_events))
 			break;
 		if (event_base_loop(event_base, EVLOOP_ONCE) < 0)
 			break;
@@ -1088,12 +1086,12 @@ main(int argc, char **argv)
 
 	event_free(reload_event);
 	event_free(timer_event);
-	event_free(wayland_event);
+	cow_wayland_events_fini(&wl_events);
 	cow_module_status_stream_fini(&status_stream);
 	if (frame_callback != NULL)
 		wl_callback_destroy(frame_callback);
 	event_base_free(event_base);
-	cow_module_shm_buffers_destroy(buffers,
+	cow_shm_buffers_fini(buffers,
 	    sizeof(buffers) / sizeof(buffers[0]));
 	xdg_toplevel_destroy(xdg_toplevel);
 	xdg_surface_destroy(xdg_surface);

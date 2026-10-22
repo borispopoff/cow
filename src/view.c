@@ -3278,11 +3278,9 @@ icon_draw_sticky_stipple(struct cow_pixbuf *p, uint32_t px_base, uint32_t px_lt,
 /* Attach the buffer, damage the surface, sync to the next commit, and
  * position the icon node. */
 static void
-icon_commit(struct cow_view *view, int icon_w, int icon_h)
+icon_commit(struct cow_view *view)
 {
-	view->icon_buffer->busy = true;
-	wl_surface_attach(view->icon_surface, view->icon_buffer->buffer, 0, 0);
-	wl_surface_damage_buffer(view->icon_surface, 0, 0, icon_w, icon_h);
+	cow_shm_buffer_attach(view->icon_buffer, view->icon_surface);
 	river_shell_surface_v1_sync_next_commit(view->icon_shell);
 	wl_surface_commit(view->icon_surface);
 
@@ -3377,7 +3375,7 @@ cow_view_icon_render(struct cow_view *view)
 
 	if (view->flags & COW_VIEW_STICKY_FLAG)
 		icon_draw_sticky_stipple(&p, bc_t.base, bc_t.lt, bc_t.dk);
-	icon_commit(view, icon_w, icon_h);
+	icon_commit(view);
 	view->icon_rendered_hovered = view->icon_hovered;
 }
 

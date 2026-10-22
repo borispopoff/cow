@@ -40,10 +40,12 @@
 #include "cow/icon_lookup.h"
 #include "cow/memory.h"
 #include "cow/module.h"
+#include "cow/json_util.h"
 #include "cow/module_config.h"
 #include "cow/module_cursor.h"
 #include "cow/module_draw.h"
-#include "cow/module_shm.h"
+#include "cow/shm_buffer.h"
+#include "cow/wayland_events.h"
 #include "cow/module_status.h"
 #include "cow/output_selector.h"
 #include "cow/text.h"
@@ -223,7 +225,7 @@ struct external_client {
 	bool			     collapse_shrink;
 	struct wl_surface	    *frame_surface;
 	struct wl_subsurface	    *frame_subsurface;
-	struct cow_module_shm_buffer frame_buffers[2];
+	struct cow_shm_buffer frame_buffers[2];
 	int		      frame_width, frame_height, frame_x, frame_y;
 	int		      panel;
 	bool		      enabled;
@@ -260,9 +262,7 @@ struct win_info {
 	int  y;
 	int  width;
 	int  height;
-	int  border_width;
-	int  title_thickness;
-	char titlebar_position[32];
+	struct cow_box frame;
 	double raise_seq;
 };
 
@@ -344,7 +344,7 @@ static int axis_cell = -1;
 static int	   pressed_button = -1;
 static double	   ptr_x;
 static double	   ptr_y;
-static struct cow_module_shm_buffer buffers[2];
+static struct cow_shm_buffer buffers[2];
 static struct wl_subcompositor	   *subcompositor;
 static int	   current_row = -1;
 static int	   current_col;
@@ -3069,7 +3069,7 @@ desks_draw(cairo_t *cr, PangoFontDescription *font, const struct cell *c)
 static void
 render(void)
 {
-	struct cow_module_shm_buffer *buf;
+	struct cow_shm_buffer *buf;
 	struct cow_pixbuf pixbuf;
 	cairo_surface_t *cs;
 	cairo_t *cr;
@@ -3080,7 +3080,7 @@ render(void)
 
 	win_w = target_width();
 	win_h = target_height();
-	buf = cow_module_shm_buffer_next(buffers,
+	buf = cow_shm_buffer_next(buffers,
 	    sizeof(buffers) / sizeof(buffers[0]), wl_shm, PROG, win_w, win_h);
 	if (buf == NULL) {
 		dirty = 1;
@@ -3090,7 +3090,7 @@ render(void)
 	st = current_state;
 	dirty = 0;
 
-	cs = cairo_image_surface_create_for_data(buf->data, CAIRO_FORMAT_ARGB32,
+	cs = cairo_image_surface_create_for_data((unsigned char *)buf->data, CAIRO_FORMAT_ARGB32,
 	    win_w, win_h, win_w * 4);
 	pixbuf = (struct cow_pixbuf){
 		.pixels = buf->data,
@@ -3236,11 +3236,9 @@ render(void)
 	cairo_destroy(cr);
 	cairo_surface_destroy(cs);
 
-	buf->busy = true;
-	wl_surface_attach(surface, buf->buffer, 0, 0);
+	cow_shm_buffer_attach(buf, surface);
 	/* Drawer subsurfaces lie outside the bar, not inside its geometry. */
 	xdg_surface_set_window_geometry(xdg_surface, 0, 0, win_w, win_h);
-	wl_surface_damage_buffer(surface, 0, 0, win_w, win_h);
 	wl_surface_commit(surface);
 }
 
@@ -3487,13 +3485,11 @@ win_from_json(struct win_info *wi, cJSON *w)
 	GS("container_id", container_id, sizeof(wi->container_id));
 	wi->attachment_visible = cJSON_IsTrue(
 	    cJSON_GetObjectItem(w, "attachment_visible"));
-	GS("titlebar_position", titlebar_position, sizeof(wi->titlebar_position));
 	GN("x", x);
 	GN("y", y);
 	GN("width", width);
 	GN("height", height);
-	GN("border_width", border_width);
-	GN("title_thickness", title_thickness);
+	(void)cow_json_get_box(w, "frame_", &wi->frame);
 	v = cJSON_GetObjectItem(w, "raise_seq");
 	if (cJSON_IsNumber(v))
 		wi->raise_seq = v->valuedouble;
@@ -3505,21 +3501,10 @@ static void
 win_frame_edges(const struct win_info *w, int *left, int *top, int *right,
     int *bottom)
 {
-	int title_l = 0, title_t = 0, title_r = 0, title_b = 0;
-
-	if (strcmp(w->titlebar_position, "left") == 0)
-		title_l = w->title_thickness;
-	else if (strcmp(w->titlebar_position, "right") == 0)
-		title_r = w->title_thickness;
-	else if (strcmp(w->titlebar_position, "bottom") == 0)
-		title_b = w->title_thickness;
-	else
-		title_t = w->title_thickness;
-
-	*left = w->x - w->border_width - title_l;
-	*top = w->y - w->border_width - title_t;
-	*right = w->x + w->width + w->border_width + title_r;
-	*bottom = w->y + w->height + w->border_width + title_b;
+	*left = w->frame.x;
+	*top = w->frame.y;
+	*right = w->frame.x + w->frame.width;
+	*bottom = w->frame.y + w->frame.height;
 }
 
 static cJSON *
@@ -3643,12 +3628,13 @@ external_draw_frame(struct cell *cell, int x, int y, int width, int height,
 		wl_region_destroy(empty);
 	}
 	if (p->frame_width != width || p->frame_height != height) {
-		struct cow_module_shm_buffer *buf = cow_module_shm_buffer_next(
+		struct cow_shm_buffer *buf = cow_shm_buffer_next(
 		    p->frame_buffers, 2, wl_shm, PROG, width, height);
 		if (buf == NULL)
 			return false;
 		cairo_surface_t *cs = cairo_image_surface_create_for_data(
-		    buf->data, CAIRO_FORMAT_ARGB32, width, height, buf->stride);
+		    (unsigned char *)buf->data, CAIRO_FORMAT_ARGB32, width, height,
+		    buf->stride);
 		cairo_t	    *cr = cairo_create(cs);
 		const float *bg = cell_bg_colour(cell, false);
 		cow_module_cairo_fill(cr, bg, 0, 0, width, height);
@@ -3656,9 +3642,7 @@ external_draw_frame(struct cell *cell, int x, int y, int width, int height,
 		    cell_frame(cell), false, bg);
 		cairo_destroy(cr);
 		cairo_surface_destroy(cs);
-		buf->busy = true;
-		wl_surface_attach(p->frame_surface, buf->buffer, 0, 0);
-		wl_surface_damage_buffer(p->frame_surface, 0, 0, width, height);
+		cow_shm_buffer_attach(buf, p->frame_surface);
 		wl_surface_commit(p->frame_surface);
 	}
 	if (p->frame_width == 0 || p->frame_x != x || p->frame_y != y) {
@@ -4178,10 +4162,9 @@ handle_status_line(const char *line, __unused void *data)
 }
 
 static void
-wayland_cb(__unused evutil_socket_t fd, __unused short events,
-    __unused void *data)
+wayland_cb(__unused void *data, bool ok)
 {
-	if (wl_display_dispatch(display) < 0)
+	if (!ok)
 		running = 0;
 	else if (dirty && configured)
 		render();
@@ -4819,7 +4802,8 @@ main(int argc, char **argv)
 	char *config_path = NULL;
 	struct wl_registry *reg;
 	struct event_base *base;
-	struct event *wl_ev = NULL, *external_ev = NULL;
+	struct cow_wayland_events wl_events = {0};
+	struct event *external_ev = NULL;
 	struct timeval external_tv = {
 		.tv_sec = 0,
 		.tv_usec = EXTERNAL_SYNC_MS * 1000,
@@ -4906,14 +4890,13 @@ main(int argc, char **argv)
 		fprintf(stderr, "%s: failed to initialise event loop\n", PROG);
 		return 1;
 	}
-	wl_ev = event_new(base, wl_display_get_fd(display), EV_READ | EV_PERSIST,
+	bool wl_ready = cow_wayland_events_init(&wl_events, base, display,
 	    wayland_cb, NULL);
 	click_timer = evtimer_new(base, click_timer_cb, NULL);
 	if (external_panels_exist())
 		external_ev = event_new(base, -1, EV_PERSIST,
 		    external_sync_cb, NULL);
-	if (wl_ev == NULL || click_timer == NULL ||
-	    event_add(wl_ev, NULL) < 0 ||
+	if (!wl_ready || click_timer == NULL ||
 	    (external_ev != NULL &&
 	    event_add(external_ev, &external_tv) < 0) ||
 	    !script_cells_start(base) ||
@@ -4924,14 +4907,13 @@ main(int argc, char **argv)
 	}
 
 	while (running) {
-		if (wl_display_flush(display) < 0 && errno != EAGAIN)
+		if (!cow_wayland_events_flush(&wl_events))
 			break;
 		if (event_base_loop(base, EVLOOP_ONCE) < 0)
 			break;
 	}
 
-	if (wl_ev != NULL)
-		event_free(wl_ev);
+	cow_wayland_events_fini(&wl_events);
 	if (external_ev != NULL)
 		event_free(external_ev);
 	if (click_timer != NULL) {
@@ -4960,13 +4942,13 @@ main(int argc, char **argv)
 			wl_subsurface_destroy(p->frame_subsurface);
 		if (p->frame_surface != NULL)
 			wl_surface_destroy(p->frame_surface);
-		cow_module_shm_buffers_destroy(p->frame_buffers, 2);
+		cow_shm_buffers_fini(p->frame_buffers, 2);
 	}
 	if (surface != NULL)
 		wl_surface_destroy(surface);
 	if (subcompositor != NULL)
 		wl_subcompositor_destroy(subcompositor);
-	cow_module_shm_buffers_destroy(buffers,
+	cow_shm_buffers_fini(buffers,
 	    sizeof(buffers) / sizeof(buffers[0]));
 	for (int i = 0; i < n_cells; i++) {
 		free(cells[i].style.image);

@@ -28,6 +28,9 @@ struct cow_string_choice {
 	int         value;
 };
 
+/* Parse the shared true/false, yes/no, on/off and 1/0 spellings. */
+bool cow_parse_bool(const char *, bool *);
+
 /* Look up an exact string in a NULL-terminated choice table. */
 bool cow_string_choice_parse(const struct cow_string_choice *, const char *,
     int *);

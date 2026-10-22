@@ -1166,13 +1166,9 @@ commit:
 	if (dec->buffer != NULL) {
 		if (compact)
 			cow_decoration_tiles_commit(view, content_x, content_y);
-		wl_surface_attach(view->decoration_surface, dec->buffer->buffer,
-		    0, 0);
-		wl_surface_damage_buffer(view->decoration_surface, 0, 0,
-		    frame_w, buffer_h);
+		cow_shm_buffer_attach(dec->buffer, view->decoration_surface);
 		river_decoration_v1_sync_next_commit(view->decoration);
 		wl_surface_commit(view->decoration_surface);
-		dec->buffer->busy = true;
 		dec->mapped = true;
 	}
 }

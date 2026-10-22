@@ -63,6 +63,7 @@
 #include "cow/view.h"
 #include "cow/update.h"
 #include "cow/wm.h"
+#include "cow/wayland_events.h"
 #include "cow/focus-history.h"
 
 #include "cursor-shape-v1-client-protocol.h"
@@ -1787,12 +1788,6 @@ static void cow_wm_after_event(struct event *);
 static void cow_wm_schedule_tick(struct event *);
 static void cow_wm_send_manage_dirty(void);
 
-struct cow_wm_wayland_events {
-	struct event *write_ev;
-	bool	      write_pending;
-};
-
-static bool cow_wm_flush_display(struct cow_wm_wayland_events *);
 
 static void
 cow_wm_signal_cb(evutil_socket_t sig, __unused short events,
@@ -1809,50 +1804,17 @@ cow_wm_signal_cb(evutil_socket_t sig, __unused short events,
 }
 
 static void
-cow_wm_wayland_cb(__unused evutil_socket_t fd, __unused short events,
-    __unused void *data)
-{
-	if (wl_display_dispatch(cow_wm.display) < 0)
-		cow_wm.running = false;
-	wl_display_dispatch_pending(cow_wm.display);
-}
-
-static void
-cow_wm_wayland_write_cb(__unused evutil_socket_t fd, __unused short events,
-    void *data)
-{
-	struct cow_wm_wayland_events *wayland_events = data;
-
-	wayland_events->write_pending = false;
-	if (!cow_wm_flush_display(wayland_events))
-		cow_wm.running = false;
-}
-
-static void
 cow_wm_tick_cb(__unused evutil_socket_t fd, __unused short events,
     __unused void *data)
 {
 	cow_update_request(COW_UPDATE_MANAGE);
 }
 
-static bool
-cow_wm_flush_display(struct cow_wm_wayland_events *wayland_events)
+static void
+cow_wm_wayland_notify(__unused void *data, bool ok)
 {
-	if (wl_display_flush(cow_wm.display) >= 0) {
-		if (wayland_events->write_pending) {
-			event_del(wayland_events->write_ev);
-			wayland_events->write_pending = false;
-		}
-		return true;
-	}
-	if (errno == EAGAIN) {
-		if (!wayland_events->write_pending &&
-		    event_add(wayland_events->write_ev, NULL) < 0)
-			return false;
-		wayland_events->write_pending = true;
-		return true;
-	}
-
+	if (ok)
+		return;
 	int err = wl_display_get_error(cow_wm.display);
 	if (err != 0) {
 		uint32_t		   id	 = 0;
@@ -1862,7 +1824,7 @@ cow_wm_flush_display(struct cow_wm_wayland_events *wayland_events)
 		cow_log_error("Wayland protocol error %d on %s@%u", proto_err,
 		    iface ? iface->name : "unknown", id);
 	}
-	return false;
+	cow_wm.running = false;
 }
 
 static int
@@ -2069,17 +2031,14 @@ void
 cow_wm_run(void)
 {
 	struct event_base *base = cow_event_base();
-	struct event	  *wl_ev = NULL, *tick_ev = NULL, *sigint_ev = NULL;
+	struct event	  *tick_ev = NULL, *sigint_ev = NULL;
 	struct event	  *sigterm_ev = NULL, *sigusr1_ev = NULL;
 	struct event	  *sigusr2_ev = NULL;
 	struct event	  *title_ev = NULL;
-	struct cow_wm_wayland_events wayland_events = { 0 };
+	struct cow_wayland_events wayland_events = { 0 };
 
-	wl_ev = event_new(base, wl_display_get_fd(cow_wm.display),
-	    EV_READ | EV_PERSIST, cow_wm_wayland_cb, NULL);
-	wayland_events.write_ev = event_new(base,
-	    wl_display_get_fd(cow_wm.display), EV_WRITE,
-	    cow_wm_wayland_write_cb, &wayland_events);
+	bool wl_ready = cow_wayland_events_init(&wayland_events, base,
+	    cow_wm.display, cow_wm_wayland_notify, NULL);
 	tick_ev = evtimer_new(base, cow_wm_tick_cb, NULL);
 	title_ev = evtimer_new(base, cow_wm_title_cb, NULL);
 	sigint_ev = evsignal_new(base, SIGINT, cow_wm_signal_cb, NULL);
@@ -2087,21 +2046,19 @@ cow_wm_run(void)
 	sigusr1_ev = evsignal_new(base, SIGUSR1, cow_wm_signal_cb, NULL);
 	sigusr2_ev = evsignal_new(base, SIGUSR2, cow_wm_signal_cb, NULL);
 
-	if (wl_ev == NULL || wayland_events.write_ev == NULL || tick_ev == NULL ||
+	if (!wl_ready || tick_ev == NULL ||
 	    sigint_ev == NULL || title_ev == NULL ||
 	    sigterm_ev == NULL || sigusr1_ev == NULL || sigusr2_ev == NULL)
 		goto out;
 
-	event_add(wl_ev, NULL);
 	event_add(sigint_ev, NULL);
 	event_add(sigterm_ev, NULL);
 	event_add(sigusr1_ev, NULL);
 	event_add(sigusr2_ev, NULL);
 
 	while (cow_wm.running) {
-		if (!cow_wm_flush_display(&wayland_events))
+		if (!cow_wayland_events_flush(&wayland_events))
 			break;
-		wl_display_dispatch_pending(cow_wm.display);
 		cow_wm_schedule_tick(tick_ev);
 
 		if (event_base_loop(base, EVLOOP_ONCE) < 0)
@@ -2113,10 +2070,7 @@ cow_wm_run(void)
 out:
 	if (title_ev != NULL)
 		event_free(title_ev);
-	if (wl_ev != NULL)
-		event_free(wl_ev);
-	if (wayland_events.write_ev != NULL)
-		event_free(wayland_events.write_ev);
+	cow_wayland_events_fini(&wayland_events);
 	if (tick_ev != NULL)
 		event_free(tick_ev);
 	if (sigint_ev != NULL)

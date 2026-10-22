@@ -16,6 +16,7 @@
 #include "cow/module_config.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,11 +133,12 @@ cow_module_config_parse_int(const char *s, int *out)
 	char *end;
 	long  n;
 
-	if (s == NULL || *s == '\0')
+	if (s == NULL || *s == '\0' || out == NULL)
 		return false;
 	errno = 0;
 	n = strtol(s, &end, 10);
-	if (errno != 0 || *end != '\0')
+	if (errno != 0 || end == s || *end != '\0' ||
+	    n < INT_MIN || n > INT_MAX)
 		return false;
 	*out = (int)n;
 	return true;
@@ -145,19 +147,7 @@ cow_module_config_parse_int(const char *s, int *out)
 bool
 cow_module_config_parse_bool(const char *s, bool *out)
 {
-	if (s == NULL)
-		return false;
-	if (strcmp(s, "true") == 0 || strcmp(s, "yes") == 0 ||
-	    strcmp(s, "on") == 0 || strcmp(s, "1") == 0) {
-		*out = true;
-		return true;
-	}
-	if (strcmp(s, "false") == 0 || strcmp(s, "no") == 0 ||
-	    strcmp(s, "off") == 0 || strcmp(s, "0") == 0) {
-		*out = false;
-		return true;
-	}
-	return false;
+	return cow_parse_bool(s, out);
 }
 
 /* Comments must not swallow the next line when they end in a backslash.

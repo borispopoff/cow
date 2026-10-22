@@ -15,8 +15,7 @@ render_image(const char *path, struct cow_pixbuf *pixels)
 }
 
 #define cow_image_render_tiled render_image
-#define wl_surface_attach(...) ((void)0)
-#define wl_surface_damage_buffer(...) ((void)0)
+#define cow_shm_buffer_attach(buf, surface) ((buf)->busy = true)
 #define wl_surface_commit(...) ((void)commits++)
 #include "../src/output.c"
 

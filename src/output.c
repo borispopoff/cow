@@ -831,11 +831,8 @@ cow_output_render_background(struct cow_output *output)
 		return;
 
 	/* Commit the background layer surface. */
-	wl_surface_attach(output->bg_surface, output->bg_buffer->buffer, 0, 0);
-	wl_surface_damage_buffer(output->bg_surface, 0, 0, output->width,
-	    output->height);
+	cow_shm_buffer_attach(output->bg_buffer, output->bg_surface);
 	wl_surface_commit(output->bg_surface);
-	output->bg_buffer->busy = true;
 }
 
 struct cow_output *

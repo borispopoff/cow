@@ -30,7 +30,7 @@
 
 #include "cow/module.h"
 #include "cow/module_cursor.h"
-#include "cow/module_shm.h"
+#include "cow/shm_buffer.h"
 #include "cow/json_util.h"
 #include "cow/memory.h"
 #include "cow/text.h"
@@ -179,10 +179,7 @@ free_views(void)
 static int
 get_jnum(cJSON *obj, const char *key, int def)
 {
-	long long value = def;
-
-	(void)cow_json_get_int(obj, key, &value);
-	return (int)value;
+	return cow_json_int(obj, key, def);
 }
 
 static bool
@@ -247,6 +244,9 @@ fetch_views(void)
 		cJSON *w = cJSON_GetArrayItem(data, i);
 		if (!w)
 			continue;
+		struct cow_box frame;
+		if (!cow_json_get_box(w, "frame_", &frame))
+			continue;
 
 		struct view_info *v = &views[n_views];
 		memset(v, 0, sizeof(*v));
@@ -278,16 +278,10 @@ fetch_views(void)
 		cow_json_copy_string(sq, "justify", v->squeeze_justify,
 		    sizeof(v->squeeze_justify));
 
-		/*
-		 * Frame box: include borders + titlebar.  Computed from
-		 * x/y (content origin) - border - titlebar offsets.
-		 */
-		int bw	   = v->border_width;
-		int tt	   = v->title_thickness;
-		v->frame_x = v->x - bw;
-		v->frame_y = v->y - bw - tt;
-		v->frame_w = v->width + 2 * bw;
-		v->frame_h = v->height + 2 * bw + tt;
+		v->frame_x = frame.x;
+		v->frame_y = frame.y;
+		v->frame_w = frame.width;
+		v->frame_h = frame.height;
 
 		n_views++;
 	}
@@ -300,12 +294,12 @@ draw_overlay(struct out *o)
 	if (!o->configured)
 		return;
 
-	struct cow_module_shm_buffer buf = { 0 };
-	if (!cow_module_shm_buffer_create(&buf, shm, "cowident", o->surf_w,
+	struct cow_shm_buffer buf = { 0 };
+	if (!cow_shm_buffer_init(&buf, shm, "cowident", o->surf_w,
 	    o->surf_h))
 		return;
 
-	cairo_surface_t *cs = cairo_image_surface_create_for_data(buf.data,
+	cairo_surface_t *cs = cairo_image_surface_create_for_data((unsigned char *)buf.data,
 	    CAIRO_FORMAT_ARGB32, o->surf_w, o->surf_h, o->surf_w * 4);
 	cairo_t		*cr = cairo_create(cs);
 
@@ -327,7 +321,7 @@ draw_overlay(struct out *o)
 	wl_surface_damage_buffer(o->surface, 0, 0, o->surf_w, o->surf_h);
 	wl_surface_commit(o->surface);
 
-	cow_module_shm_buffer_destroy(&buf);
+	cow_shm_buffer_fini(&buf);
 }
 
 static void
@@ -1179,12 +1173,12 @@ measure_popup(cairo_t *cr, PangoFontDescription *font, int *out_w,
 static void
 draw_popup(void)
 {
-	struct cow_module_shm_buffer buf = { 0 };
-	if (!cow_module_shm_buffer_create(&buf, shm, "cowident", popup_w,
+	struct cow_shm_buffer buf = { 0 };
+	if (!cow_shm_buffer_init(&buf, shm, "cowident", popup_w,
 	    popup_h))
 		return;
 
-	cairo_surface_t *cs = cairo_image_surface_create_for_data(buf.data,
+	cairo_surface_t *cs = cairo_image_surface_create_for_data((unsigned char *)buf.data,
 	    CAIRO_FORMAT_ARGB32, popup_w, popup_h, popup_w * 4);
 	cairo_t		*cr = cairo_create(cs);
 
@@ -1235,7 +1229,7 @@ draw_popup(void)
 	wl_surface_damage_buffer(popup_surface, 0, 0, popup_w, popup_h);
 	wl_surface_commit(popup_surface);
 
-	cow_module_shm_buffer_destroy(&buf);
+	cow_shm_buffer_fini(&buf);
 
 	(void)want_w;
 	(void)want_h;

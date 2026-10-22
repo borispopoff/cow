@@ -26,6 +26,7 @@
 #include "cow/draw.h"
 #include "cow/output.h"
 #include "cow/shm.h"
+#include "cow/update.h"
 #include "cow/wm.h"
 
 #include "river-window-management-v1-client-protocol.h"
@@ -38,6 +39,14 @@
 static bool geometry_window_create(void);
 static void geometry_window_draw(void);
 static void geometry_window_set_text(struct cow_output *, const char *);
+
+static void
+geometry_buffer_released(__unused struct cow_shm_buffer *buffer,
+    __unused void *data)
+{
+	if (cow_wm.geometry_dirty)
+		cow_update_request(COW_UPDATE_MANAGE);
+}
 
 void
 cow_geometry_window_update_move(struct cow_output *output, int x, int y)
@@ -114,10 +123,7 @@ cow_geometry_window_render(void)
 	geometry_window_draw();
 	cow_wm.geometry_dirty = false;
 
-	wl_surface_attach(cow_wm.geometry_surface,
-	    cow_wm.geometry_buffer->buffer, 0, 0);
-	wl_surface_damage_buffer(cow_wm.geometry_surface, 0, 0,
-	    GEOM_CONTENT_WIDTH, GEOM_CONTENT_HEIGHT);
+	cow_shm_buffer_attach(cow_wm.geometry_buffer, cow_wm.geometry_surface);
 	river_shell_surface_v1_sync_next_commit(cow_wm.geometry_shell);
 	wl_surface_commit(cow_wm.geometry_surface);
 }
@@ -154,6 +160,7 @@ geometry_window_create(void)
 	cow_wm.geometry_shell = shell;
 	cow_wm.geometry_node = river_shell_surface_v1_get_node(shell);
 	cow_wm.geometry_buffer = buf;
+	buf->released = geometry_buffer_released;
 	cow_wm.geometry_dirty = true;
 	return true;
 }

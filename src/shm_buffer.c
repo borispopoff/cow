@@ -13,7 +13,7 @@
  * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
-#include "cow/module_shm.h"
+#include "cow/shm_buffer.h"
 
 #include <limits.h>
 #include <string.h>
@@ -26,9 +26,11 @@
 static void
 buffer_release(void *data, __unused struct wl_buffer *buffer)
 {
-	struct cow_module_shm_buffer *buf = data;
+	struct cow_shm_buffer *buf = data;
 
 	buf->busy = false;
+	if (buf->released != NULL)
+		buf->released(buf, buf->release_data);
 }
 
 static const struct wl_buffer_listener buffer_listener = {
@@ -36,7 +38,7 @@ static const struct wl_buffer_listener buffer_listener = {
 };
 
 bool
-cow_module_shm_buffer_create(struct cow_module_shm_buffer *buf,
+cow_shm_buffer_init(struct cow_shm_buffer *buf,
     struct wl_shm *shm, const char *name, int width, int height)
 {
 	if (buf == NULL || shm == NULL || name == NULL)
@@ -74,7 +76,7 @@ cow_module_shm_buffer_create(struct cow_module_shm_buffer *buf,
 		return false;
 	}
 
-	*buf = (struct cow_module_shm_buffer) {
+	*buf = (struct cow_shm_buffer) {
 		.buffer = buffer,
 		.data = data,
 		.size = size,
@@ -87,7 +89,7 @@ cow_module_shm_buffer_create(struct cow_module_shm_buffer *buf,
 }
 
 void
-cow_module_shm_buffer_destroy(struct cow_module_shm_buffer *buf)
+cow_shm_buffer_fini(struct cow_shm_buffer *buf)
 {
 	if (buf == NULL)
 		return;
@@ -98,19 +100,19 @@ cow_module_shm_buffer_destroy(struct cow_module_shm_buffer *buf)
 	memset(buf, 0, sizeof(*buf));
 }
 
-struct cow_module_shm_buffer *
-cow_module_shm_buffer_next(struct cow_module_shm_buffer *buffers,
+struct cow_shm_buffer *
+cow_shm_buffer_next(struct cow_shm_buffer *buffers,
     size_t count, struct wl_shm *shm, const char *name, int width, int height)
 {
 	for (size_t i = 0; i < count; i++) {
-		struct cow_module_shm_buffer *buf = &buffers[i];
+		struct cow_shm_buffer *buf = &buffers[i];
 
 		if (buf->busy)
 			continue;
 		if (buf->buffer != NULL && (buf->width != width ||
 		    buf->height != height))
-			cow_module_shm_buffer_destroy(buf);
-		if (buf->buffer == NULL && !cow_module_shm_buffer_create(buf,
+			cow_shm_buffer_fini(buf);
+		if (buf->buffer == NULL && !cow_shm_buffer_init(buf,
 		    shm, name, width, height))
 			return NULL;
 		return buf;
@@ -119,9 +121,17 @@ cow_module_shm_buffer_next(struct cow_module_shm_buffer *buffers,
 }
 
 void
-cow_module_shm_buffers_destroy(struct cow_module_shm_buffer *buffers,
+cow_shm_buffers_fini(struct cow_shm_buffer *buffers,
     size_t count)
 {
 	for (size_t i = 0; i < count; i++)
-		cow_module_shm_buffer_destroy(&buffers[i]);
+		cow_shm_buffer_fini(&buffers[i]);
+}
+
+void
+cow_shm_buffer_attach(struct cow_shm_buffer *buf, struct wl_surface *surface)
+{
+	buf->busy = true;
+	wl_surface_attach(surface, buf->buffer, 0, 0);
+	wl_surface_damage_buffer(surface, 0, 0, buf->width, buf->height);
 }

@@ -1997,11 +1997,9 @@ popup_materialise(struct cow_menu_popup *p)
 	river_node_v1_set_position(p->node, p->x, p->y);
 	river_node_v1_place_top(p->node);
 
-	wl_surface_attach(p->surface, p->buffer->buffer, 0, 0);
-	wl_surface_damage_buffer(p->surface, 0, 0, p->width, p->height);
+	cow_shm_buffer_attach(p->buffer, p->surface);
 	river_shell_surface_v1_sync_next_commit(p->shell_surface);
 	wl_surface_commit(p->surface);
-	p->buffer->busy = true;
 	p->committed	= true;
 	if (p->parent == NULL && !p->passive)
 		cow_update_request(COW_UPDATE_MANAGE);
@@ -2014,11 +2012,9 @@ popup_recommit(struct cow_menu_popup *p)
 	    p->shell_surface == NULL)
 		return;
 	popup_render(p);
-	wl_surface_attach(p->surface, p->buffer->buffer, 0, 0);
-	wl_surface_damage_buffer(p->surface, 0, 0, p->width, p->height);
+	cow_shm_buffer_attach(p->buffer, p->surface);
 	river_shell_surface_v1_sync_next_commit(p->shell_surface);
 	wl_surface_commit(p->surface);
-	p->buffer->busy = true;
 }
 
 static void

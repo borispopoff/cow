@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include <cJSON.h>
+#include "cow/cow_box.h"
 
 /*
  * Tiny accessors that combine "object has key" + "key has expected type"
@@ -29,6 +30,8 @@
  * pre-seed it with a default.
  */
 bool cow_json_get_int(const cJSON *, const char *, long long *);
+bool cow_json_get_box(const cJSON *, const char *, struct cow_box *);
+int cow_json_int(const cJSON *, const char *, int);
 bool cow_json_get_double(const cJSON *, const char *, double *);
 bool cow_json_get_bool(const cJSON *, const char *, bool *);
 bool cow_json_get_string(const cJSON *, const char *, const char **);
