@@ -323,8 +323,12 @@ endif
 # Dependencies
 wayland_client = dependency('wayland-client')
 wayland_cursor = dependency('wayland-cursor')
-wayland_protos = dependency('wayland-protocols', version: '>=1.41', default_options: ['tests=false'])
-xkbcommon      = dependency('xkbcommon')
+wayland_protos = dependency('wayland-protocols', version: '>=1.41',
+    fallback: ['wayland-protocols', 'wayland_protocols'], default_options: ['tests=false'])
+xkbcommon      = dependency('xkbcommon', fallback: ['libxkbcommon', 'libxkbcommon_dep'],
+    default_options: ['default_library=static', 'enable-x11=false', 'enable-wayland=false',
+        'enable-tools=false', 'enable-docs=false', 'enable-xkbregistry=false',
+        'enable-bash-completion=false'])
 pangocairo     = dependency('pangocairo')
 cairo          = dependency('cairo')
 libevent       = dependency('libevent')
@@ -897,4 +901,5 @@ portable_io_test = executable('portable-io-test',
     dependencies: all_deps,
     c_args: ['-UNDEBUG'],
 )
-test('portable-io', portable_io_test)
+test('portable-shm', portable_io_test, args: ['--shm'])
+test('portable-socket', portable_io_test, args: ['--socket'])

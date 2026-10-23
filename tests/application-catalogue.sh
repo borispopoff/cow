@@ -7,6 +7,8 @@ case "$tool" in
     *) tool="$(pwd)/$tool" ;;
 esac
 tmp=$(mktemp -d)
+# Compare physical paths on systems where /var is a symlink.
+tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 export XDG_DATA_HOME="$tmp/user"
 export XDG_DATA_DIRS="$tmp/system"
@@ -37,14 +39,19 @@ entry "$tmp/system/applications/missing.desktop" Missing
 printf 'TryExec=/definitely/not/a/program\n' >> "$tmp/system/applications/missing.desktop"
 entry "$tmp/system/applications/visible.desktop" Visible
 printf 'OnlyShowIn=Other;CoW;\n' >> "$tmp/system/applications/visible.desktop"
-entry "$tmp/system/applications/Visible.desktop" CaseSensitive
+# Only exercise case-distinct IDs when the filesystem can represent them.
+expected_entries=3
+if test ! -e "$tmp/system/applications/Visible.desktop"; then
+    entry "$tmp/system/applications/Visible.desktop" CaseSensitive
+    expected_entries=4
+fi
 ln -s .. "$tmp/system/applications/nested/cycle"
 
 "$tool" > "$tmp/result"
 grep -q '"Name".*"Replacement"' "$tmp/result"
 grep -q '"id".*"nested-tool.desktop"' "$tmp/result"
 grep -q '"Name".*"Visible"' "$tmp/result"
-test "$(grep -c '"id"' "$tmp/result")" -eq 4
+test "$(grep -c '"id"' "$tmp/result")" -eq "$expected_entries"
 if grep -Eq '"Name".*"(Masked|Old|Hidden|Other|Excluded|Missing)"' "$tmp/result"; then
     exit 1
 fi

@@ -2,6 +2,8 @@
 set -eu
 tool=$(realpath "$1")
 tmp=$(mktemp -d)
+# Darwin exposes /var through /private/var; compare physical paths.
+tmp=$(cd "$tmp" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 export CAPTURE="$tmp/result"
 export XDG_CURRENT_DESKTOP=CoW LC_ALL=C

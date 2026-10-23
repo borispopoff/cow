@@ -1,0 +1,7 @@
+[wrap-git]
+directory = wayland-protocols
+url = https://gitlab.freedesktop.org/wayland/wayland-protocols.git
+revision = 71da8bd7f9fd3ea7c5d87ad19ca087eeca137673
+
+[provide]
+wayland-protocols = wayland_protocols
