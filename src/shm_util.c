@@ -20,6 +20,7 @@
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -69,7 +70,33 @@ cow_shm_file_create(const char *name, size_t size)
 		return -1;
 	}
 
-#if HAVE_MEMFD_CREATE
+#if COW_PORTABLE_IO
+	/* Darwin shm_open descriptors cannot be read with pread(). Use an
+	 * unlinked regular file so macos-wayland can safely copy pixels.
+	 */
+	const char *tmpdir = getenv("TMPDIR");
+	if (tmpdir == NULL || *tmpdir == '\0')
+		tmpdir = "/tmp";
+	char *path = NULL;
+	if (asprintf(&path, "%s/cow-shm-XXXXXX", tmpdir) < 0)
+		return -1;
+	int fd = mkstemp(path);
+	if (fd < 0) {
+		int saved_errno = errno;
+		free(path);
+		errno = saved_errno;
+		return -1;
+	}
+	if (unlink(path) < 0 || fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+		int saved_errno = errno;
+		close(fd);
+		(void)unlink(path);
+		free(path);
+		errno = saved_errno;
+		return -1;
+	}
+	free(path);
+#elif HAVE_MEMFD_CREATE
 	int fd = memfd_create(name, MFD_CLOEXEC);
 #else
 	char shm_name[128];

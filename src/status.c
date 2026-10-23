@@ -154,8 +154,7 @@ status_accept(void)
 		return;
 
 	for (;;) {
-		int fd = accept4(server_fd, NULL, NULL,
-		    SOCK_NONBLOCK | SOCK_CLOEXEC);
+		int fd = accept4(server_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
 		if (fd < 0)
 			break;
 		struct status_client *client = NULL;

@@ -15,6 +15,7 @@
  */
 
 #include "cow/util.h"
+#include "cow/portable-socket.h"
 
 #include <ctype.h>
 #include <errno.h>

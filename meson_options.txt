@@ -1,3 +1,6 @@
+option('portable_io', type: 'boolean', value: false,
+  description: 'Use regular temporary shm files and portable socket setup (always enabled on Darwin)')
+
 option(
   'etcprefix',
   type: 'string',

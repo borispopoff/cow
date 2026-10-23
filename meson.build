@@ -23,6 +23,7 @@ hostsys = host_machine.system()
 # ----------------------------------------------------------------------
 
 conf = configuration_data()
+conf.set10('COW_PORTABLE_IO', hostsys == 'darwin' or get_option('portable_io'))
 
 srcs = [
     'src/alias.c',
@@ -371,6 +372,7 @@ include_dirs = [
 # Internal support targets share compilation without exposing an installed ABI.
 # Keep neutral records/transport independent of graphical and event libraries.
 support_base = static_library('cow-support-base',
+    'lib/portable-socket.c',
     'src/memory.c',
     'src/util.c',
     'src/json_util.c',
@@ -870,3 +872,14 @@ summary({
     'ncursesw (cowdiag)': cowdiag_ncurses,
     'lowdown': lowdown,
 }, bool_yn: true, section: 'Dependencies')
+
+portable_io_test = executable('portable-io-test',
+    [
+        'tests/portable-io.c',
+        'src/shm_util.c',
+    ],
+    include_directories: include_dirs,
+    dependencies: all_deps,
+    c_args: ['-UNDEBUG'],
+)
+test('portable-io', portable_io_test)

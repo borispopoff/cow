@@ -434,8 +434,7 @@ ipc_remove_client(struct cow_ipc_client *client)
 static void
 ipc_accept_client(void)
 {
-	int fd = accept4(cow_ipc.server_fd, NULL, NULL,
-	    SOCK_NONBLOCK | SOCK_CLOEXEC);
+	int fd = accept4(cow_ipc.server_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
 	if (fd < 0)
 		return;
 

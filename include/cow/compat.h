@@ -25,6 +25,7 @@
  */
 
 #include "build_config.h"
+#include "cow/portable-socket.h"
 
 #include <stdlib.h>
 #include <string.h>
