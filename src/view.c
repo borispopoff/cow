@@ -500,7 +500,7 @@ window_handle_maximize_requested(void *data,
     __unused struct river_window_v1   *rw)
 {
 	struct cow_view *view = data;
-	if (!view->maximized)
+	if (!view->maximized && !view->fullscreen)
 		cow_view_maximize(view);
 }
 
@@ -509,7 +509,7 @@ window_handle_unmaximize_requested(void *data,
     __unused struct river_window_v1	*rw)
 {
 	struct cow_view *view = data;
-	if (view->maximized)
+	if (view->maximized && !view->fullscreen)
 		cow_view_unmaximize(view);
 }
 
@@ -533,10 +533,12 @@ window_handle_exit_fullscreen_requested(void *data,
 }
 
 static void
-window_handle_minimize_requested(__unused void *data,
+window_handle_minimize_requested(void *data,
     __unused struct river_window_v1	       *rw)
 {
-	/* TODO: hide the window */
+	struct cow_view *view = data;
+	if (!view->closed)
+		cow_view_iconify(view);
 }
 
 static void
@@ -1149,6 +1151,14 @@ view_reassign_output(struct cow_view *view, struct cow_output *output)
 
 	view->dec.dirty = true;
 	cow_style_apply_for_event(view, false);
+	if (view->fullscreen) {
+		/* Rebind fullscreen to the surviving output and refit without
+		 * replacing the pre-fullscreen restore geometry.
+		 */
+		view->fullscreen_applied = false;
+		cow_view_fullscreen(view);
+		cow_update_request(COW_UPDATE_MANAGE);
+	}
 	cow_update_request(COW_UPDATE_STATUS);
 }
 

@@ -91,6 +91,14 @@ main(void)
 	CHECK(view.x == output.usable_area.x + cx);
 	CHECK(view.y == output.usable_area.y + cy);
 
+	/* A maximized client may still request fullscreen. */
+	window_handle_fullscreen_requested(&view, NULL, NULL);
+	CHECK(view.fullscreen);
+	CHECK(view.pending_width == output.width);
+	CHECK(view.pending_height == output.height);
+	cow_view_exit_fullscreen(&view);
+	CHECK(!view.fullscreen);
+
 	cow_view_cfg_fini(&view.cfg);
 	cow_config_destroy(cow_config);
 	cow_config = NULL;

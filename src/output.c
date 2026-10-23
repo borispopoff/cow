@@ -225,6 +225,21 @@ output_handle_wl_output(void	    *data,
 }
 
 static void
+output_refit_fullscreen(struct cow_output *output)
+{
+	if (output->width <= 0 || output->height <= 0)
+		return;
+	struct cow_view *view;
+	wl_list_for_each(view, &cow_wm.views, wm_link)
+	{
+		if (view->output == output && view->fullscreen) {
+			cow_view_fullscreen(view);
+			cow_update_request(COW_UPDATE_MANAGE);
+		}
+	}
+}
+
+static void
 output_handle_position(void	    *data,
     __unused struct river_output_v1 *river_output, int32_t x, int32_t y)
 {
@@ -237,6 +252,8 @@ output_handle_position(void	    *data,
 	if (!output->has_layer_usable_area)
 		(void)cow_output_recompute_usable_area(output);
 
+	if (changed)
+		output_refit_fullscreen(output);
 	/* A monitor moved -- the raster-scan order may have changed. */
 	cow_outputs_renumber();
 	if (changed)
@@ -269,6 +286,7 @@ output_handle_dimensions(void	    *data,
 	if (!cow_wm.exec_pending)
 		(void)cow_output_recompute_usable_area(output);
 	output_background_destroy_resources(output);
+	output_refit_fullscreen(output);
 
 	/* Startup creates pan frames once at the end of exec_pending. */
 	if (!cow_wm.exec_pending)

@@ -436,7 +436,7 @@ collect_candidates(cJSON *windows, const struct opts *opts, int target_desk,
 		 * active member of its container.  Multiple views with
 		 * the same container_id collapse to one entry. */
 		const char *cid = js_string(w, "container_id");
-		if (cid != NULL) {
+		if (cid != NULL && *cid != '\0') {
 			bool active = js_bool(w, "container_active", false);
 			if (!active)
 				continue;
