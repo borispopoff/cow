@@ -30,6 +30,7 @@
  * one shared view across all monitors.
  */
 
+#include "cow/runtime_paths.h"
 #include <cairo.h>
 #include <ctype.h>
 #include <errno.h>
@@ -1152,7 +1153,7 @@ draw_icon_at(cairo_t *cr, const char *path, double cx, double cy, int size)
 		.height = cairo_image_surface_get_height(surface),
 	};
 	(void)cow_image_cache_blit(&icon_cache, path,
-	    COW_DATADIR "/icons/default.png", &pixbuf, ix, iy, size);
+	    cow_runtime_data("icons/default.png"), &pixbuf, ix, iy, size);
 	cairo_surface_mark_dirty(surface);
 }
 

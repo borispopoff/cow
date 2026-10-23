@@ -14,6 +14,7 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
+#include "cow/runtime_paths.h"
 #include <cairo.h>
 #include <cJSON.h>
 #include <errno.h>
@@ -4289,7 +4290,7 @@ parse_args(int argc, char **argv, char **config_path)
 	while ((ch = getopt(argc, argv, "Sc:p:m:h")) != -1) {
 		switch (ch) {
 		case 'S':
-			xstrset(config_path, COW_DATADIR "/starter-panel.conf");
+			xstrset(config_path, cow_runtime_data("starter-panel.conf"));
 			break;
 		case 'c':
 			free(*config_path);

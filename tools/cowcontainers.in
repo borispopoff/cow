@@ -1,5 +1,9 @@
 #!/bin/sh
-if command -v wish8.6 >/dev/null 2>&1; then
-    exec wish8.6 '@EDITOR_DIR@/cowcontainers.tcl' "$@"
+editor_dir='@EDITOR_DIR@'
+if [ -n "${COW_DATA_DIR:-}" ]; then
+    editor_dir="$COW_DATA_DIR/container-editor"
 fi
-exec wish '@EDITOR_DIR@/cowcontainers.tcl' "$@"
+if command -v wish8.6 >/dev/null 2>&1; then
+    exec wish8.6 "$editor_dir/cowcontainers.tcl" "$@"
+fi
+exec wish "$editor_dir/cowcontainers.tcl" "$@"

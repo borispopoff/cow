@@ -14,6 +14,7 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
+#include "cow/runtime_paths.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +30,7 @@ int
 main(int argc, char **argv)
 {
 	const char *menu_path = NULL, *source = "explicit";
-	const char *fallback = COW_DATADIR "/applications.menu";
+	const char *fallback = cow_runtime_data("applications.menu");
 	const char *launch = NULL, *terminal = "xterm";
 	const char *format = "json", *name = "Applications";
 	cJSON *result, *dirs, *applications;

@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cow/view.h"
+#include "cow/runtime_paths.h"
 #include "cow/log.h"
 #include "cow/config.h"
 #include "cow/app_icon.h"
@@ -266,8 +267,8 @@ icon_draw_image(struct cow_pixbuf *p, int icon_sz, const char *path)
 	if (size <= 0)
 		return;
 	if (!cow_image_render_rect(path, p, box_x + pad, pad, size, size) &&
-	    strcmp(path, COW_DATADIR "/icons/default.png") != 0)
-		(void)cow_image_render_rect(COW_DATADIR "/icons/default.png", p,
+	    strcmp(path, cow_runtime_data("icons/default.png")) != 0)
+		(void)cow_image_render_rect(cow_runtime_data("icons/default.png"), p,
 		    box_x + pad, pad, size, size);
 }
 
@@ -280,7 +281,7 @@ cow_view_icon_image(const struct cow_view *view)
 		return view->cfg.icon_image;
 	if (view->application_icon != NULL)
 		return view->application_icon;
-	return COW_DATADIR "/icons/default.png";
+	return cow_runtime_data("icons/default.png");
 }
 
 /* Render the icon's app_id label into the strip below the icon box. */

@@ -13,6 +13,7 @@
  * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
+#include "cow/runtime_paths.h"
 #include "cow/config.h"
 #include "cow/cmd.h"
 
@@ -496,7 +497,7 @@ cow_config_destroy(struct cow_config *config)
 const char *
 cow_config_defaults_path(void)
 {
-	return COW_DATADIR "/cow-defaults.conf";
+	return cow_runtime_data("cow-defaults.conf");
 }
 
 const char *
