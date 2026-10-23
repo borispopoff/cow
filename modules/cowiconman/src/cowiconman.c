@@ -1969,7 +1969,7 @@ reg_global(__unused void *d, struct wl_registry *reg, uint32_t name,
 		if (n_tracked == tracked_capacity) {
 			tracked_capacity = tracked_capacity == 0 ? 4 :
 			    tracked_capacity * 2;
-			tracked = reallocarray(tracked,
+			tracked = xrealloc(tracked,
 			    (size_t)tracked_capacity, sizeof(*tracked));
 			if (tracked == NULL)
 				log_fatal("cowiconman: cannot track outputs");

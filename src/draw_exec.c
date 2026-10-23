@@ -20,7 +20,7 @@
 #include <string.h>
 #include <time.h>
 
-#include <cairo/cairo.h>
+#include <cairo.h>
 #include <wayland-client.h>
 
 #include "cow/cmd.h"

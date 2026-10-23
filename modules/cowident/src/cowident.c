@@ -746,6 +746,7 @@ ptr_axis_value120(void *d, struct wl_pointer *p, uint32_t a, int32_t v)
 	(void)a;
 	(void)v;
 }
+#ifdef WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION
 static void
 ptr_axis_relative_direction(void *d, struct wl_pointer *p, uint32_t a,
     uint32_t r)
@@ -755,6 +756,8 @@ ptr_axis_relative_direction(void *d, struct wl_pointer *p, uint32_t a,
 	(void)a;
 	(void)r;
 }
+
+#endif
 
 static const struct wl_pointer_listener ptr_listener = {
 	.enter			 = ptr_enter,
@@ -767,7 +770,9 @@ static const struct wl_pointer_listener ptr_listener = {
 	.axis_stop		 = ptr_axis_stop,
 	.axis_discrete		 = ptr_axis_discrete,
 	.axis_value120		 = ptr_axis_value120,
+#ifdef WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION
 	.axis_relative_direction = ptr_axis_relative_direction,
+#endif
 };
 
 /* ----------------------------------------------------------------------

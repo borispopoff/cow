@@ -17,7 +17,7 @@
 #include "cow/log.h"
 #include "cow/text.h"
 
-#include <cairo/cairo.h>
+#include <cairo.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>

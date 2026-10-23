@@ -15,7 +15,7 @@
  */
 #include "cow/geometry_window.h"
 
-#include <cairo/cairo.h>
+#include <cairo.h>
 #include <pango/pangocairo.h>
 #include <stdio.h>
 #include <string.h>

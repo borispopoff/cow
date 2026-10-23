@@ -2,6 +2,7 @@
 
 cowbar_inc = [
     include_directories('.'),
+    include_directories('..'),
     include_directories('../include'),
     include_directories('../vendor'),
 ]

@@ -167,13 +167,13 @@ log_emit(FILE *stream, bool colour, bool file_output,
 
 	if (colour) {
 		fprintf(stream, "%s.%03ld %s%-5s\033[0m \033[90m[%s:%d %s]"
-		    "\033[0m ", timestamp, tv.tv_usec / 1000,
+		    "\033[0m ", timestamp, (long)(tv.tv_usec / 1000),
 		    level_colours[level], level_names[level], source_path(file),
 		    line, function);
 	} else {
 		fprintf(stream, "%s.%03ld %-5s [%s:%d %s] ", timestamp,
-		    tv.tv_usec / 1000, level_names[level], source_path(file), line,
-		    function);
+		    (long)(tv.tv_usec / 1000), level_names[level], source_path(file),
+		    line, function);
 	}
 	vfprintf(stream, fmt, ap);
 	fputc('\n', stream);

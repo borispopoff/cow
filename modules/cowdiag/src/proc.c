@@ -15,6 +15,7 @@
  */
 #include "proc.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +24,12 @@
 #include <sys/socket.h>
 #include <wayland-client.h>
 
-#if defined(__FreeBSD__)
+#if defined(__APPLE__)
+#include <libproc.h>
+#include <mach/mach_time.h>
+#include <sys/resource.h>
+#include <sys/un.h>
+#elif defined(__FreeBSD__)
 #include <sys/sysctl.h>
 #include <sys/un.h>
 #include <sys/ucred.h>
@@ -134,6 +140,20 @@ cowdiag_proc_read(long pid, struct cowdiag_proc *sample)
 		fclose(fp);
 	}
 	return true;
+#elif defined(__APPLE__)
+	struct rusage_info_v0 usage;
+	if (pid <= 0 || pid > INT_MAX ||
+	    proc_pid_rusage((int)pid, RUSAGE_INFO_V0, (rusage_info_t *)&usage) != 0)
+		return false;
+	/* CPU counters use Mach absolute time; RSS is already in bytes. */
+	mach_timebase_info_data_t timebase;
+	if (mach_timebase_info(&timebase) != KERN_SUCCESS || timebase.denom == 0)
+		return false;
+	sample->cpu_us = (uint64_t)(((__uint128_t)usage.ri_user_time +
+	    usage.ri_system_time) * timebase.numer / timebase.denom / 1000);
+	sample->rss_bytes = usage.ri_resident_size;
+	/* No peak RSS is exported here; physical footprint is a different metric. */
+	return true;
 #elif defined(__FreeBSD__)
 	struct kinfo_proc proc;
 	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
@@ -214,6 +234,12 @@ cowdiag_river_pid(void)
 	socklen_t len = sizeof(credentials);
 	if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &credentials, &len) == 0)
 		pid = credentials.pid;
+#elif defined(__APPLE__)
+	pid_t peer;
+	socklen_t len = sizeof(peer);
+	if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &peer, &len) == 0 &&
+	    len == sizeof(peer) && peer > 0)
+		pid = peer;
 #elif defined(__FreeBSD__)
 	struct xucred credentials;
 	socklen_t len = sizeof(credentials);

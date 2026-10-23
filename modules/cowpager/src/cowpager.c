@@ -364,7 +364,7 @@ parse_monitor_list(const char *list, int replace)
 			if (opt_n_monitors == opt_monitors_capacity) {
 				opt_monitors_capacity = opt_monitors_capacity == 0 ? 4 :
 				    opt_monitors_capacity * 2;
-				char **items = reallocarray(opt_monitors,
+				char **items = xrealloc(opt_monitors,
 				    opt_monitors_capacity, sizeof(*opt_monitors));
 				if (items == NULL) {
 					free(dup);

@@ -46,13 +46,13 @@
 #error "no sys/queue.h found -- install libbsd (Linux) or a BSD libc"
 #endif
 
-/* sys/tree.h -- native path on BSDs, bsd/ fallback via libbsd. */
+/* Prefer system tree macros; use the bundled BSD copy when unavailable. */
 #if HAVE_SYS_TREE_H
 #include <sys/tree.h>
 #elif HAVE_BSD_SYS_TREE_H
 #include <bsd/sys/tree.h>
 #else
-#error "no sys/tree.h found -- install libbsd (Linux) or a BSD libc"
+#include "tree.h"
 #endif
 
 /* libutil.h -- for fparseln(). */

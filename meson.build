@@ -154,8 +154,23 @@ m_dep = cc.find_library('m', required: false)
 # time; the produced .c sources are added to the cow executable
 # below, and the .h headers land in build/ so dsl-eval.c and
 # dsl-lexer.c can include them.
-bison_prog = find_program('bison', version: '>=3.0', required: true)
-flex_prog  = find_program('flex', version: '>=2.5.39', required: true)
+# Homebrew keeps newer generators off PATH; use them if Apple's are too old.
+foreach tool : [['bison', '>=3.0'], ['flex', '>=2.5.39']]
+    program = find_program(tool[0], version: tool[1], native: true,
+        required: build_machine.system() != 'darwin')
+    if not program.found()
+        program = find_program(
+            '/opt/homebrew/opt' / tool[0] / 'bin' / tool[0],
+            '/usr/local/opt' / tool[0] / 'bin' / tool[0],
+            '/opt/local/bin' / tool[0],
+            version: tool[1],
+            native: true,
+        )
+        meson.override_find_program(tool[0], program)
+    endif
+endforeach
+bison_prog = find_program('bison', native: true)
+flex_prog = find_program('flex', native: true)
 
 dsl_parser_gen = custom_target('dsl-parser',
     input:   'src/dsl-parser.y',
