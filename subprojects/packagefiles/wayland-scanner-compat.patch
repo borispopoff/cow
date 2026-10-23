@@ -1,0 +1,42 @@
+--- a/meson.build
++++ b/meson.build
+@@ -5 +5 @@
+-	meson_version: '>= 0.57.0',
++	meson_version: '>= 0.62.0',
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -33,0 +34,6 @@
++	if cc.has_function('XML_GetCurrentLineNumber64',
++		prefix: '#include <expat.h>', dependencies: scanner_deps) and cc.has_function(
++		'XML_GetCurrentColumnNumber64', prefix: '#include <expat.h>',
++		dependencies: scanner_deps)
++		scanner_args += '-DHAVE_EXPAT_POSITION64'
++	endif
+@@ -67 +72,0 @@
+-			'datarootdir=' + join_paths('${prefix}', get_option('datadir')),
+@@ -69 +73,0 @@
+-			'bindir=' + join_paths('${prefix}', get_option('bindir')),
+@@ -217 +220,0 @@
+-			'datarootdir=' + join_paths('${prefix}', get_option('datadir')),
+@@ -257 +259,0 @@
+-			'datarootdir=' + join_paths('${prefix}', get_option('datadir')),
+--- a/src/scanner.c
++++ b/src/scanner.c
+@@ -33,0 +34 @@
++#include <inttypes.h>
+@@ -51,0 +53,5 @@
++
++#ifndef HAVE_EXPAT_POSITION64
++#define XML_GetCurrentLineNumber64 XML_GetCurrentLineNumber
++#define XML_GetCurrentColumnNumber64 XML_GetCurrentColumnNumber
++#endif
+@@ -741 +747 @@
+-	ctx->loc.line_number = XML_GetCurrentLineNumber(ctx->parser);
++	ctx->loc.line_number = XML_GetCurrentLineNumber64(ctx->parser);
+@@ -2180,3 +2186,3 @@
+-				"Error parsing XML at line %ld col %ld: %s\n",
+-				XML_GetCurrentLineNumber(ctx.parser),
+-				XML_GetCurrentColumnNumber(ctx.parser),
++				"Error parsing XML at line %" PRIu64 " col %" PRIu64 ": %s\n",
++				(uint64_t)XML_GetCurrentLineNumber64(ctx.parser),
++				(uint64_t)XML_GetCurrentColumnNumber64(ctx.parser),

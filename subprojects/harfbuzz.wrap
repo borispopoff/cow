@@ -1,0 +1,11 @@
+[wrap-file]
+directory = harfbuzz-14.4.0
+source_url = https://github.com/harfbuzz/harfbuzz/releases/download/14.4.0/harfbuzz-14.4.0.tar.xz
+source_filename = harfbuzz-14.4.0.tar.xz
+source_hash = 2357ed966c6ced7bfa720b0640c0231065af01158fbea215093ffa15aed44371
+source_fallback_url = https://distfiles.macports.org/harfbuzz/harfbuzz-14.4.0.tar.xz
+diff_files = harfbuzz-fallback-defaults.patch
+
+[provide]
+harfbuzz = libharfbuzz_dep
+harfbuzz-gobject = libharfbuzz_gobject_dep

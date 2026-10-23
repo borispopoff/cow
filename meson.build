@@ -10,6 +10,7 @@ project(
 )
 
 hostsys = host_machine.system()
+macos_fallbacks = hostsys == 'darwin'
 
 # ----------------------------------------------------------------------
 # Portability probes
@@ -154,23 +155,11 @@ m_dep = cc.find_library('m', required: false)
 # time; the produced .c sources are added to the cow executable
 # below, and the .h headers land in build/ so dsl-eval.c and
 # dsl-lexer.c can include them.
-# Homebrew keeps newer generators off PATH; use them if Apple's are too old.
-foreach tool : [['bison', '>=3.0'], ['flex', '>=2.5.39']]
-    program = find_program(tool[0], version: tool[1], native: true,
-        required: build_machine.system() != 'darwin')
-    if not program.found()
-        program = find_program(
-            '/opt/homebrew/opt' / tool[0] / 'bin' / tool[0],
-            '/usr/local/opt' / tool[0] / 'bin' / tool[0],
-            '/opt/local/bin' / tool[0],
-            version: tool[1],
-            native: true,
-        )
-        meson.override_find_program(tool[0], program)
-    endif
-endforeach
-bison_prog = find_program('bison', native: true)
-flex_prog = find_program('flex', native: true)
+if build_machine.system() == 'darwin'
+    subdir('meson/macos/tools')
+endif
+bison_prog = find_program('bison', version: '>=3.0', native: true)
+flex_prog = find_program('flex', version: '>=2.5.39', native: true)
 
 dsl_parser_gen = custom_target('dsl-parser',
     input:   'src/dsl-parser.y',
@@ -213,7 +202,7 @@ endif
 
 # libbsd provides bsd/*.h on Linux (strlcpy, strtonum, fparseln, queue.h,
 # tree.h, libutil.h, etc.).  Optional: a BSD host provides these natively.
-libbsd = dependency('libbsd', required: false)
+libbsd = dependency('libbsd', required: false, allow_fallback: false)
 conf.set10('HAVE_LIBBSD', libbsd.found())
 
 # Header probes.  For each, prefer the native header; fall back to the
@@ -320,18 +309,33 @@ else
     add_project_arguments(['-DNDEBUG'], language: 'c')
 endif
 
+# Newer protocol XML needs a scanner that understands deprecated-since.
+scanner_dep = dependency('wayland-scanner', version: '>=1.24',
+    native: true, required: not macos_fallbacks, allow_fallback: false)
+if scanner_dep.found()
+    scanner = find_program(scanner_dep.get_variable(pkgconfig: 'wayland_scanner'),
+        native: true, version: '>=1.24')
+    meson.override_find_program('wayland-scanner', scanner)
+endif
+
+wayland_options = {}
+protocol_options = {}
+xkb_options = {}
+if macos_fallbacks
+    subdir('meson/macos')
+endif
+
 # Dependencies
-wayland_client = dependency('wayland-client')
-wayland_cursor = dependency('wayland-cursor')
+wayland_client = dependency('wayland-client', allow_fallback: macos_fallbacks,
+    kwargs: wayland_options)
+wayland_cursor = dependency('wayland-cursor', allow_fallback: macos_fallbacks)
 wayland_protos = dependency('wayland-protocols', version: '>=1.41',
-    fallback: ['wayland-protocols', 'wayland_protocols'], default_options: ['tests=false'])
-xkbcommon      = dependency('xkbcommon', fallback: ['libxkbcommon', 'libxkbcommon_dep'],
-    default_options: ['default_library=static', 'enable-x11=false', 'enable-wayland=false',
-        'enable-tools=false', 'enable-docs=false', 'enable-xkbregistry=false',
-        'enable-bash-completion=false'])
-pangocairo     = dependency('pangocairo')
-cairo          = dependency('cairo')
-libevent       = dependency('libevent')
+    allow_fallback: macos_fallbacks, kwargs: protocol_options)
+xkbcommon      = dependency('xkbcommon', allow_fallback: macos_fallbacks,
+    kwargs: xkb_options)
+pangocairo     = dependency('pangocairo', allow_fallback: macos_fallbacks)
+cairo          = dependency('cairo', allow_fallback: macos_fallbacks)
+libevent       = dependency('libevent', allow_fallback: macos_fallbacks)
 
 all_deps = [
     wayland_client,

@@ -1,0 +1,13 @@
+[wrap-file]
+directory = cairo-1.18.4
+source_url = https://www.cairographics.org/releases/cairo-1.18.4.tar.xz
+source_filename = cairo-1.18.4.tar.xz
+source_hash = 445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb
+source_fallback_url = https://distfiles.macports.org/cairo/cairo-1.18.4.tar.xz
+diff_files = cairo-fallback-defaults.patch
+
+[provide]
+cairo = libcairo_dep
+cairo-ft = libcairo_dep
+cairo-fc = libcairo_dep
+cairo-png = libcairo_dep

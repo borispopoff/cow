@@ -1,0 +1,35 @@
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -13,12 +13,12 @@
+   description: 'Debugging module and shell'
+ )
+ 
+-option('docs',
++option('docs', value: 'disabled',
+   type: 'feature',
+   description: 'Build documentation'
+ )
+ 
+-option('history',
++option('history', value: 'disabled',
+   type: 'feature',
+   description: 'History support for shell'
+ )
+@@ -76,7 +76,7 @@
+   description: 'push parser interfaces'
+ )
+ 
+-option('python',
++option('python', value: 'disabled',
+   type: 'feature',
+   description: 'Python bindings'
+ )
+@@ -86,7 +86,7 @@
+   description: 'xmlReader parsing interface'
+ )
+ 
+-option('readline',
++option('readline', value: 'disabled',
+   type: 'feature',
+   description: 'use readline for shell history'
+ )

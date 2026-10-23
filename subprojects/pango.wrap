@@ -1,0 +1,12 @@
+[wrap-file]
+directory = pango-1.58.2
+source_url = https://www.mirrorservice.org/sites/ftp.gnome.org/pub/GNOME/sources/pango/1.58/pango-1.58.2.tar.xz
+source_filename = pango-1.58.2.tar.xz
+source_hash = 342385b6ca3b7c73455d7c80a13b7dbe4489e00bc3bd4c5bd6ed4dce421e374a
+source_fallback_url = https://distfiles.macports.org/pango/pango-1.58.2.tar.xz
+diff_files = pango-fallback-defaults.patch
+
+[provide]
+pango = libpango_dep
+pangocairo = libpangocairo_dep
+pangoft2 = libpangoft2_dep

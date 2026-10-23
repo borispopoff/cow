@@ -1,0 +1,139 @@
+--- a/meson.build
++++ b/meson.build
+@@ -83,11 +83,7 @@
+ 		epoll_dep = []
+ 	endif
+ 
+-	if host_machine.system() == 'darwin'
+-		ffi_dep = cc.find_library('ffi')
+-	else
+-		ffi_dep = dependency('libffi')
+-	endif
++	ffi_dep = dependency('libffi')
+ 
+ 	decls = [
+ 		{ 'header': 'sys/signalfd.h', 'symbol': 'SFD_CLOEXEC', 'variable': 'HAVE_SIGNALFD' },
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -29,11 +29,7 @@
+ if get_option('scanner')
+ 	# wayland-scanner
+ 
+-	if host_machine.system() == 'darwin'
+-		scanner_deps = [ cc.find_library('expat') ]
+-	else
+-		scanner_deps = [ dependency('expat') ]
+-	endif
++	scanner_deps = [dependency('expat')]
+ 
+ 	scanner_args = [ '-include', 'config.h' ]
+ 
+@@ -77,6 +73,8 @@
+ 		filebase: 'wayland-scanner'
+ 	)
+ 
++	wayland_scanner_dep = declare_dependency(version: meson.project_version(), variables: {'wayland_scanner': 'wayland-scanner'})
++	meson.override_dependency('wayland-scanner', wayland_scanner_dep, native: true)
+ 	if meson.can_run_host_binaries()
+ 		meson.override_find_program('wayland-scanner', wayland_scanner)
+ 	endif
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -9,7 +9,7 @@
+ option('tests',
+   description: 'Compile Wayland tests',
+   type: 'boolean',
+-  value: true)
++  value: false)
+ option('documentation',
+   description: 'Build the documentation (requires Doxygen, dot, xmlto, xsltproc)',
+   type: 'boolean',
+--- a/meson.build
++++ b/meson.build
+@@ -91,15 +91,19 @@
+ 		{ 'header': 'time.h', 'symbol': 'CLOCK_MONOTONIC' },
+ 	]
+ 
++	epoll_headers = epoll_dep
++	if host_machine.system() in ['darwin', 'freebsd']
++		epoll_headers = epoll_dep.partial_dependency(compile_args: true, includes: true)
++	endif
+ 	foreach d: decls
+-		if not cc.has_header_symbol(d['header'], d['symbol'], dependencies: epoll_dep, args: cc_args)
++		if not cc.has_header_symbol(d['header'], d['symbol'], dependencies: epoll_headers, args: cc_args)
+ 			error('@0@ is needed to compile Wayland libraries'.format(d['symbol']))
+ 		endif
+ 	endforeach
+ 
+ 	config_h.set(
+ 		'HAVE_ITIMERSPEC',
+-		cc.has_members('struct itimerspec', 'it_interval', 'it_value', dependencies: epoll_dep)
++		cc.has_members('struct itimerspec', 'it_interval', 'it_value', prefix: '#include <time.h>', dependencies: epoll_headers, args: cc_args)
+ 	)
+ 
+ 	if host_machine.system() == 'darwin'
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -13,11 +13,11 @@
+ option('documentation',
+   description: 'Build the documentation (requires Doxygen, dot, xmlto, xsltproc)',
+   type: 'boolean',
+-  value: true)
++  value: false)
+ option('dtd_validation',
+   description: 'Validate the protocol DTD (requires libxml2)',
+   type: 'boolean',
+-  value: true)
++  value: false)
+ option('icon_directory',
+   description: 'Location used to look for cursors (defaults to ${datadir}/icons if unset)',
+   type: 'string',
+--- a/egl/wayland-egl-symbols-check
++++ b/egl/wayland-egl-symbols-check
+@@ -16,7 +16,7 @@
+ 
+ # Assuming any system with SystemVersion.plist is a darwin-derivative and prefixes C symbols with _
+ if [ -f "/System/Library/CoreServices/SystemVersion.plist" ] ; then
+-    AVAIL_FUNCS="$($NM $LIB | awk '{print $3}' | sed 's:^_::')"
++    AVAIL_FUNCS="$($NM -gU "$LIB" | awk '{print $3}' | sed 's:^_::')"
+ else
+     AVAIL_FUNCS="$($NM -D --format=bsd --defined-only $LIB | awk '{print $3}')"
+ fi
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -87,2 +87 @@
+-	scanner_dep = dependency('wayland-scanner', native: true, version: meson.project_version())
+-	wayland_scanner_for_build = find_program(scanner_dep.get_variable(pkgconfig: 'wayland_scanner'))
++	wayland_scanner_for_build = find_program('wayland-scanner', native: true)
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -220,3 +220 @@
+-	if meson.version().version_compare('>= 0.54.0')
+-		meson.override_dependency('wayland-server', wayland_server_dep)
+-	endif
++	meson.override_dependency('wayland-server', wayland_server_dep)
+@@ -268,3 +266 @@
+-	if meson.version().version_compare('>= 0.54.0')
+-		meson.override_dependency('wayland-client', wayland_client_dep)
+-	endif
++	meson.override_dependency('wayland-client', wayland_client_dep)
+--- a/cursor/meson.build
++++ b/cursor/meson.build
+@@ -45,3 +45 @@
+-if meson.version().version_compare('>= 0.54.0')
+-	meson.override_dependency('wayland-cursor', wayland_cursor_dep)
+-endif
++meson.override_dependency('wayland-cursor', wayland_cursor_dep)
+--- a/egl/meson.build
++++ b/egl/meson.build
+@@ -50,3 +50 @@
+-if meson.version().version_compare('>= 0.54.0')
+-	meson.override_dependency('wayland-egl', wayland_egl_dep)
+-endif
++meson.override_dependency('wayland-egl', wayland_egl_dep)
+--- a/meson.build
++++ b/meson.build
+@@ -101,0 +102,3 @@
++		if d.has_key('variable')
++			config_h.set(d['variable'], 1)
++		endif

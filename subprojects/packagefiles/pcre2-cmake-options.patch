@@ -1,0 +1,30 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,3 +1,6 @@
++set(BUILD_SHARED_LIBS OFF CACHE BOOL "macos-wayland library fallback" FORCE)
++set(PCRE2_BUILD_PCRE2GREP OFF CACHE BOOL "macos-wayland library fallback" FORCE)
++set(PCRE2_BUILD_TESTS OFF CACHE BOOL "macos-wayland library fallback" FORCE)
+ # CMakeLists.txt
+ #
+ # This file enables PCRE2 to be built with the CMake configuration and build
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -121,7 +121,7 @@
+ 
+ # Increased minimum to 3.15 to allow use of string(REPEAT).
+ cmake_minimum_required(VERSION 3.15 FATAL_ERROR)
+-project(PCRE2 C)
++project(PCRE2 VERSION 10.48 LANGUAGES C)
+ set(CMAKE_C_STANDARD 99)
+ set(CMAKE_C_STANDARD_REQUIRED TRUE)
+ set(CMAKE_C_VISIBILITY_PRESET hidden)
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,3 +1,7 @@
++set(PCRE2_SUPPORT_LIBZ OFF CACHE BOOL "Unused library-only fallback feature" FORCE)
++set(PCRE2_SUPPORT_LIBBZ2 OFF CACHE BOOL "Unused library-only fallback feature" FORCE)
++set(PCRE2_SUPPORT_LIBEDIT OFF CACHE BOOL "Unused library-only fallback feature" FORCE)
++set(PCRE2_SUPPORT_LIBREADLINE OFF CACHE BOOL "Unused library-only fallback feature" FORCE)
+ set(BUILD_SHARED_LIBS OFF CACHE BOOL "macos-wayland library fallback" FORCE)
+ set(PCRE2_BUILD_PCRE2GREP OFF CACHE BOOL "macos-wayland library fallback" FORCE)
+ set(PCRE2_BUILD_TESTS OFF CACHE BOOL "macos-wayland library fallback" FORCE)

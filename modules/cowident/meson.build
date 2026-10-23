@@ -11,12 +11,12 @@ ident_generated = wl_mod.scan_xml(
 
 ident_deps = [
     support_graphics_dep, support_transport_dep, module_protocol_dep,
-    dependency('wayland-client'),
-    dependency('wayland-cursor'),
-    dependency('cairo'),
-    dependency('pangocairo'),
-    dependency('fontconfig'),
-    dependency('xkbcommon'),
+    wayland_client,
+    wayland_cursor,
+    cairo,
+    pangocairo,
+    dependency('fontconfig', allow_fallback: macos_fallbacks),
+    xkbcommon,
 ]
 
 executable('cowident',

@@ -1,0 +1,8 @@
+[wrap-file]
+directory = pixman-0.46.0
+source_url = https://www.x.org/archive/individual/lib/pixman-0.46.0.tar.xz
+source_filename = pixman-0.46.0.tar.xz
+source_hash = d2eab57e1ce79de991f8ceb3fcd726a6978b970382c8ac8c8f112b61ceaa9167
+
+[provide]
+pixman-1 = idep_pixman

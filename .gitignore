@@ -4,3 +4,15 @@ public/
 resources/
 .hugo_build.lock
 .cache/
+
+# Native build outputs and Meson-extracted dependency sources.
+/build-*/
+/subprojects/*/
+!/subprojects/packagefiles/
+/subprojects/gvdb.wrap
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Meson dependency lock, generated during configuration.
+/subprojects/.wraplock

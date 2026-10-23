@@ -1,0 +1,12 @@
+[wrap-file]
+directory = wayland-04654ba7b57ccbf583db899a327f8f7000f90546
+source_url = https://distfiles.macports.org/wayland/wayland-04654ba7b57ccbf583db899a327f8f7000f90546.tar.gz
+source_filename = wayland-04654ba7b57ccbf583db899a327f8f7000f90546.tar.gz
+source_hash = 2d168e637a62350bbfc1535931d7e6d34893de30bb710c7d1bf87dc14eeeb38c
+diff_files = wayland-0001-Darwin-fixes-from-owl-compositor.patch, wayland-0002-wayland-os.c-LOCAL_PEERPID-may-not-be-defined.patch, wayland-0003-os-wrappers-test-F_DUPFD_CLOEXEC-may-not-be-defined.patch, wayland-subproject.patch
+
+[provide]
+wayland-client = wayland_client_dep
+wayland-server = wayland_server_dep
+wayland-cursor = wayland_cursor_dep
+wayland-scanner = wayland_scanner_dep

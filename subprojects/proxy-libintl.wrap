@@ -1,0 +1,11 @@
+[wrap-file]
+directory = gettext-1.0
+source_url = https://artfiles.org/gnu.org/gettext/gettext-1.0.tar.xz
+source_filename = gettext-1.0.tar.xz
+source_hash = 71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7
+source_fallback_url = https://distfiles.macports.org/gettext/gettext-1.0.tar.xz
+
+patch_directory = gettext-runtime
+
+[provide]
+intl = gettext_runtime_dep

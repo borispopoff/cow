@@ -1,0 +1,93 @@
+--- a/meson.options
++++ b/meson.options
+@@ -24,7 +24,7 @@
+ 
+ option('selinux',
+        type : 'feature',
+-       value : 'auto',
++       value: 'disabled',
+        description : 'build with selinux support')
+ 
+ option('xattr',
+@@ -34,7 +34,7 @@
+ 
+ option('libmount',
+        type : 'feature',
+-       value : 'auto',
++       value: 'disabled',
+        description : 'build with libmount support')
+ 
+ option('man',
+@@ -45,13 +45,13 @@
+ 
+ option('man-pages',
+        type : 'feature',
+-       value : 'auto',
++       value: 'disabled',
+        description : 'generate man pages (requires rst2man)',
+        deprecated : { 'true': 'enabled', 'false': 'disabled' })
+ 
+ option('dtrace',
+        type : 'feature',
+-       value : 'auto',
++       value: 'disabled',
+        deprecated : { 'true': 'enabled', 'false': 'disabled' },
+        description : 'include tracing support for dtrace')
+ 
+@@ -68,7 +68,7 @@
+ 
+ option('sysprof',
+        type : 'feature',
+-       value : 'auto',
++       value: 'disabled',
+        yield : true,
+        description : 'include tracing support for sysprof')
+ 
+@@ -95,7 +95,7 @@
+ 
+ option('tests',
+        type : 'boolean',
+-       value : true,
++       value: false,
+        description : 'build tests')
+ 
+ option('installed_tests',
+@@ -105,7 +105,7 @@
+ 
+ option('nls',
+        type : 'feature',
+-       value : 'auto',
++       value: 'disabled',
+        yield: true,
+        description : 'Enable native language support (translations)')
+ 
+@@ -148,7 +148,7 @@
+ 
+ option('introspection',
+        type: 'feature',
+-       value: 'auto',
++       value: 'disabled',
+        yield: true,
+        description: 'Enable generating introspection data (requires gobject-introspection)')
+ 
+--- a/meson.build
++++ b/meson.build
+@@ -600,7 +600,7 @@
+     '-Wno-variadic-macros',
+     '-Werror=format=2',
+     '-Werror=init-self',
+-    '-Werror=missing-include-dirs',
++    '-Wmissing-include-dirs',
+     '-Werror=pointer-arith',
+     '-Werror=unused-result',
+   ]
+--- a/meson.build
++++ b/meson.build
+@@ -2252,7 +2252,6 @@
+ pcre2_req = '>=10.32'
+ pcre2_options = [
+   'default_library=static',
+-  'test=false',
+ ]
+ 
+ # Pick up pcre from the system, or if "--force-fallback-for libpcre2-8" was specified

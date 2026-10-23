@@ -1,0 +1,38 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,3 +1,9 @@
++set(EVENT__LIBRARY_TYPE STATIC CACHE STRING "macos-wayland library fallback" FORCE)
++set(EVENT__DISABLE_OPENSSL ON CACHE BOOL "macos-wayland library fallback" FORCE)
++set(EVENT__DISABLE_BENCHMARK ON CACHE BOOL "macos-wayland library fallback" FORCE)
++set(EVENT__DISABLE_TESTS ON CACHE BOOL "macos-wayland library fallback" FORCE)
++set(EVENT__DISABLE_REGRESS ON CACHE BOOL "macos-wayland library fallback" FORCE)
++set(EVENT__DISABLE_SAMPLES ON CACHE BOOL "macos-wayland library fallback" FORCE)
+ #
+ # Libevent CMake project
+ #
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -50,7 +50,7 @@
+ set(EVENT__LIBRARY_TYPE DEFAULT CACHE STRING
+     "Set library type to SHARED/STATIC/BOTH (default SHARED for MSVC, otherwise BOTH)")
+ 
+-project(libevent C)
++project(libevent VERSION 2.1.13 LANGUAGES C)
+ 
+ list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/")
+ string(REGEX MATCH "SunOS" SOLARIS "${CMAKE_SYSTEM_NAME}")
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -898,8 +898,11 @@
+ 
+ # We use BEFORE here so we don't accidentally look in system directories
+ # first for some previous versions of the headers that are installed.
++# Darwin provides the complete BSD queue API; do not shadow it for consumers.
++if(NOT APPLE)
++    include_directories(BEFORE ${PROJECT_SOURCE_DIR}/compat)
++endif()
+ include_directories(BEFORE ${PROJECT_SOURCE_DIR}
+-    ${PROJECT_SOURCE_DIR}/compat
+     ${PROJECT_SOURCE_DIR}/include)
+ 
+ if(WIN32)

@@ -1,0 +1,89 @@
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -1,23 +1,23 @@
+ # HarfBuzz feature options
+-option('glib', type: 'feature', value: 'auto',
++option('glib', type: 'feature', value: 'enabled',
+   description: 'Enable GLib unicode functions')
+-option('gobject', type: 'feature', value: 'auto',
++option('gobject', type: 'feature', value: 'enabled',
+   description: 'Enable GObject bindings')
+-option('cairo', type: 'feature', value: 'auto',
++option('cairo', type: 'feature', value: 'disabled',
+   description: 'Use Cairo graphics library')
+-option('chafa', type: 'feature', value: 'auto',
++option('chafa', type: 'feature', value: 'disabled',
+   description: 'Use Chafa terminal graphics library')
+ option('png', type: 'feature', value: 'auto',
+   description: 'Use PNG library')
+ option('zlib', type: 'feature', value: 'auto',
+   description: 'Use zlib library')
+-option('icu', type: 'feature', value: 'auto',
++option('icu', type: 'feature', value: 'disabled',
+   description: 'Enable ICU library unicode functions')
+ option('graphite', type: 'feature', value: 'disabled',
+   description: 'Deprecated use graphite2 option instead')
+ option('graphite2', type: 'feature', value: 'disabled',
+   description: 'Enable Graphite2 complementary shaper')
+-option('freetype', type: 'feature', value: 'auto',
++option('freetype', type: 'feature', value: 'enabled',
+   description: 'Enable freetype font backend')
+ option('fontations', type: 'feature', value: 'disabled',
+   description: 'Enable fontations font backend')
+@@ -33,11 +33,11 @@
+   description: 'Enable kb_text_shape backend')
+ option('wasm', type: 'feature', value: 'disabled',
+   description: 'Enable WebAssembly shaper backend (experimental)')
+-option('raster', type: 'feature', value: 'enabled',
++option('raster', type: 'feature', value: 'disabled',
+   description: 'Enable HarfBuzz glyph rasterization library')
+-option('vector', type: 'feature', value: 'enabled',
++option('vector', type: 'feature', value: 'disabled',
+   description: 'Enable HarfBuzz glyph vector drawing library')
+-option('gpu', type: 'feature', value: 'enabled',
++option('gpu', type: 'feature', value: 'disabled',
+   description: 'Enable HarfBuzz GPU rasterization library')
+ option('gpu_demo', type: 'feature', value: 'auto',
+   description: 'Build hb-gpu demo tool (needs GLEW, GLFW, GL)')
+@@ -45,15 +45,15 @@
+   description: 'Enable HarfBuzz font subsetting and instancing library')
+ 
+ # Common feature options
+-option('tests', type: 'feature', value: 'enabled', yield: true,
++option('tests', type: 'feature', value: 'disabled', yield: true,
+   description: 'Enable or disable unit tests')
+-option('introspection', type: 'feature', value: 'auto', yield: true,
++option('introspection', type: 'feature', value: 'disabled', yield: true,
+   description: 'Generate gobject-introspection bindings (.gir/.typelib files)')
+-option('docs', type: 'feature', value: 'auto', yield: true,
++option('docs', type: 'feature', value: 'disabled', yield: true,
+   description: 'Generate documentation with gtk-doc')
+ option('doc_tests', type: 'boolean', value: false,
+   description: 'Run gtkdoc-check tests')
+-option('utilities', type: 'feature', value: 'enabled', yield: true,
++option('utilities', type: 'feature', value: 'disabled', yield: true,
+   description: 'Build harfbuzz utils')
+ 
+ option('benchmark', type: 'feature', value: 'disabled',
+--- a/meson.build
++++ b/meson.build
+@@ -5,7 +5,7 @@
+     'cpp_eh=none',          # Just to support msvc, we are passing -fno-exceptions also anyway
+     # 'cpp_rtti=false',     # Do NOT enable, wraps inherit it and ICU needs RTTI
+     'cpp_std=c++11',
+-    'wrap_mode=nofallback', # Use --wrap-mode=default to revert, https://github.com/harfbuzz/harfbuzz/pull/2548
++    'wrap_mode=default', # Use --wrap-mode=default to revert, https://github.com/harfbuzz/harfbuzz/pull/2548
+     'buildtype=debugoptimized',
+     'b_ndebug=if-release',  # Disable asserts in release builds
+   ],
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -25,7 +25,7 @@
+   description: 'Enable GDI helpers and Uniscribe shaper backend on Windows')
+ option('directwrite', type: 'feature', value: 'disabled',
+   description: 'Enable DirectWrite shaper and font backend on Windows')
+-option('coretext', type: 'feature', value: 'disabled',
++option('coretext', type: 'feature', value: 'auto',
+   description: 'Enable CoreText shaper and font backend on Apple platforms')
+ option('harfrust', type: 'feature', value: 'disabled',
+   description: 'Enable HarfRust shaper backend')

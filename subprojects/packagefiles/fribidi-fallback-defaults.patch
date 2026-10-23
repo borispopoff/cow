@@ -1,0 +1,16 @@
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -1,10 +1,10 @@
+ option('deprecated', type : 'boolean', value : true,
+   description: 'Build deprecated functionality')
+-option('docs', type : 'boolean', value : true,
++option('docs', type : 'boolean', value: false,
+   description: 'Build documentation')
+-option('bin', type : 'boolean', value : true,
++option('bin', type : 'boolean', value: false,
+   description: 'Build binaries')
+-option('tests', type : 'boolean', value : true,
++option('tests', type : 'boolean', value: false,
+   description: 'Build tests')
+ option('fuzzer_ldflags', type : 'string',
+   description: 'Extra LDFLAGS used during linking of fuzzing binaries')

@@ -142,6 +142,22 @@ Because `cow` is a window manager reliant on `river`, then the binary for
 
 * [river](https://codeberg.org/river/river)
 
+### macOS builds
+
+CoW still needs a compositor that implements River's window-management
+protocol. The macOS support provides client-side portability, not a native
+macOS window server.
+
+On macOS, Meson uses installed libraries first, with pinned fallbacks for
+missing libraries. Other platforms require system libraries. Fallback
+builds may also need CMake and Make. Set
+`--wrap-mode=nofallback` to require system libraries. The Autotools fallbacks
+support native builds only.
+
+Set `COW_DATA_DIR` to the installed `share/cow` directory when relocating a
+bundle. Use `-Dportable_io=true` to exercise the macOS socket and shared-memory
+path on Linux.
+
 ## How do I run CoW?
 
 Start CoW through River:

@@ -23,6 +23,6 @@ buttons_applications_test = executable('test-buttons-applications',
 buttons_script_test = executable('test-buttons-script',
     ['../../tests/buttons-script.c', 'src/script.c'],
     include_directories: include_directories('../../include'),
-    dependencies: dependency('libevent'),
+    dependencies: libevent,
 )
 test('buttons-script', buttons_script_test)

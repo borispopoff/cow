@@ -1,6 +1,7 @@
 # cow-appmenu -- standalone XDG application discovery and menu generation.
 
-appmenu_xml = dependency('libxml-2.0', required: get_option('cow_appmenu'))
+appmenu_xml = dependency('libxml-2.0', allow_fallback: macos_fallbacks,
+    required: get_option('cow_appmenu'))
 if appmenu_xml.found()
     cow_appmenu = executable('cow-appmenu',
         'src/cow-appmenu.c',

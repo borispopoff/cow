@@ -1,0 +1,10 @@
+[wrap-file]
+directory = libpng-1.6.59
+source_url = https://distfiles.macports.org/libpng/libpng-1.6.59.tar.xz
+source_filename = libpng-1.6.59.tar.xz
+source_hash = d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389
+patch_directory = libpng
+
+[provide]
+libpng = png_dep
+libpng16 = png_dep

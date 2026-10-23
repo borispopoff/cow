@@ -1,0 +1,11 @@
+[wrap-file]
+directory = epoll-shim-0.0.20240608
+source_url = https://github.com/jiixyj/epoll-shim/archive/v0.0.20240608/epoll-shim-0.0.20240608.tar.gz
+source_filename = epoll-shim-0.0.20240608.tar.gz
+source_hash = 8f5125217e4a0eeb96ab01f9dfd56c38f85ac3e8f26ef2578e538e72e87862cb
+source_fallback_url = https://distfiles.macports.org/epoll-shim/epoll-shim-0.0.20240608.tar.gz
+diff_files = epoll-shim-cmake-options.patch, epoll-shim-0001-Use-EV_TRIGGER-as-a-fallback-for-NOTE_TRIGGER.patch, epoll-shim-0002-Define-MSG_NOSIGNAL-when-undefined.patch, epoll-shim-0003-timerfd-root-test-skip-on-macOS-10.12.patch
+method = cmake
+
+[provide]
+epoll-shim = epoll_shim_dep

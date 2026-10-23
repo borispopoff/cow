@@ -1,4 +1,5 @@
-cowdiag_ncurses = dependency('ncursesw', required: get_option('cowdiag'))
+cowdiag_ncurses = dependency('ncursesw', allow_fallback: macos_fallbacks,
+    required: get_option('cowdiag'))
 
 if cowdiag_ncurses.found()
     executable('cowdiag',
@@ -11,7 +12,7 @@ if cowdiag_ncurses.found()
             include_directories('../../include'),
             include_directories('../../vendor'),
         ],
-        dependencies: [cowdiag_ncurses, dependency('wayland-client'),
+        dependencies: [cowdiag_ncurses, wayland_client,
             support_events_dep],
         install: true,
     )

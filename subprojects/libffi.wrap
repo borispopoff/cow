@@ -1,0 +1,11 @@
+[wrap-file]
+directory = libffi-3.4.8
+source_url = https://github.com/libffi/libffi/releases/download/v3.4.8/libffi-3.4.8.tar.gz
+source_filename = libffi-3.4.8.tar.gz
+source_hash = bc9842a18898bfacb0ed1252c4febcc7e78fa139fd27fdc7a3e30d9d9356119b
+source_fallback_url = https://distfiles.macports.org/libffi/libffi-3.4.8.tar.gz
+
+patch_directory = libffi
+
+[provide]
+libffi = libffi_dep
