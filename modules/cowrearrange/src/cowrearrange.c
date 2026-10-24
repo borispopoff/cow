@@ -23,6 +23,7 @@
 
 #include "cow/json_util.h"
 #include "cow/module.h"
+#include "cow/module_window.h"
 #include "cow/module_output.h"
 
 #define MIN_WIN_W 50
@@ -33,12 +34,7 @@ enum mode {
 	MODE_CASCADE,
 };
 
-enum title_pos {
-	TITLE_TOP,
-	TITLE_BOTTOM,
-	TITLE_LEFT,
-	TITLE_RIGHT,
-};
+
 
 struct opts {
 	enum mode   mode;
@@ -67,12 +63,10 @@ struct opts {
 /* A window we plan to relocate / resize. */
 struct win {
 	char *id;
-	int   border_width;
-	int   title_thickness;
-	enum title_pos title_position;
+	int extra_w, extra_h, left, top;
 	int   content_w;
 	int   content_h;
-	int   raise_seq; /* tie-breaker for stable order */
+	long long raise_seq; /* tie-breaker for stable order */
 };
 
 static char *
@@ -269,10 +263,7 @@ js_string(cJSON *obj, const char *key)
 static int
 js_int(cJSON *obj, const char *key, int dflt)
 {
-	long long value = dflt;
-
-	(void)cow_json_get_int(obj, key, &value);
-	return (int)value;
+	return cow_json_int(obj, key, dflt);
 }
 
 static bool
@@ -282,56 +273,6 @@ js_bool(cJSON *obj, const char *key, bool dflt)
 
 	(void)cow_json_get_bool(obj, key, &value);
 	return value;
-}
-
-static enum title_pos
-parse_title_position(const char *s)
-{
-	if (s == NULL)
-		return TITLE_TOP;
-	if (strcmp(s, "bottom") == 0)
-		return TITLE_BOTTOM;
-	if (strcmp(s, "left") == 0)
-		return TITLE_LEFT;
-	if (strcmp(s, "right") == 0)
-		return TITLE_RIGHT;
-	return TITLE_TOP;
-}
-
-static bool
-title_vertical(enum title_pos pos)
-{
-	return pos == TITLE_LEFT || pos == TITLE_RIGHT;
-}
-
-static int
-frame_extra_w(const struct win *w)
-{
-	return 2 * w->border_width +
-	    (title_vertical(w->title_position) ? w->title_thickness : 0);
-}
-
-static int
-frame_extra_h(const struct win *w)
-{
-	return 2 * w->border_width +
-	    (title_vertical(w->title_position) ? 0 : w->title_thickness);
-}
-
-static int
-content_offset_x(const struct win *w)
-{
-	if (w->title_position == TITLE_LEFT)
-		return w->border_width + w->title_thickness;
-	return w->border_width;
-}
-
-static int
-content_offset_y(const struct win *w)
-{
-	if (w->title_position == TITLE_TOP)
-		return w->border_width + w->title_thickness;
-	return w->border_width;
 }
 
 struct workarea {
@@ -518,9 +459,11 @@ collect_candidates(cJSON *windows, const struct opts *opts, int target_desk,
 			seen_ctrid[seen_n++] = strdup(cid);
 		}
 
-		const char *id = js_string(w, "id");
-		if (id == NULL || *id == '\0')
-			continue;
+  struct cow_module_window_state record;
+  int left, top, extra_w, extra_h;
+  if (!cow_module_window_parse(&record, w) ||
+      !cow_module_window_extents(&record, &left, &top, &extra_w, &extra_h))
+   continue;
 
 		if (n == cap) {
 			cap *= 2;
@@ -530,14 +473,15 @@ collect_candidates(cJSON *windows, const struct opts *opts, int target_desk,
 			memset(nb + n, 0, (cap - n) * sizeof(*nb));
 			arr = nb;
 		}
-		arr[n].id	       = strdup(id);
-		arr[n].border_width    = js_int(w, "border_width", 0);
-		arr[n].title_thickness = js_int(w, "title_thickness", 0);
-		arr[n].title_position =
-		    parse_title_position(js_string(w, "titlebar_position"));
-		arr[n].content_w       = js_int(w, "width", MIN_WIN_W);
-		arr[n].content_h       = js_int(w, "height", MIN_WIN_H);
-		arr[n].raise_seq       = js_int(w, "raise_seq", 0);
+  arr[n].id = strdup(record.id);
+  if (!arr[n].id) goto oom;
+  arr[n].left = left;
+  arr[n].top = top;
+  arr[n].extra_w = extra_w;
+  arr[n].extra_h = extra_h;
+  arr[n].content_w = record.w;
+  arr[n].content_h = record.h;
+  arr[n].raise_seq = record.raise_seq;
 		n++;
 	}
 
@@ -608,16 +552,16 @@ layout_tile(struct win *wins, int n, const struct workarea *wa,
 		int cw		   = wins[i].content_w;
 		int ch		   = wins[i].content_h;
 		if (opts->resize) {
-			cw = cell_w - frame_extra_w(&wins[i]);
-			ch = cell_h - frame_extra_h(&wins[i]);
+			cw = cell_w - wins[i].extra_w;
+			ch = cell_h - wins[i].extra_h;
 			if (cw < MIN_WIN_W)
 				cw = MIN_WIN_W;
 			if (ch < MIN_WIN_H)
 				ch = MIN_WIN_H;
 		}
 		out[i].id	 = wins[i].id;
-		out[i].content_x = frame_x + content_offset_x(&wins[i]);
-		out[i].content_y = frame_y + content_offset_y(&wins[i]);
+		out[i].content_x = frame_x + wins[i].left;
+		out[i].content_y = frame_y + wins[i].top;
 		out[i].content_w = cw;
 		out[i].content_h = ch;
 	}
@@ -632,9 +576,14 @@ layout_cascade(struct win *wins, int n, const struct workarea *wa,
 	 * border so each titlebar peeks out below the one above it.
 	 * The user can override either axis with --dx / --dy.
 	 */
-	int step_default = (n > 0) ?
-	    wins[0].title_thickness + wins[0].border_width :
-	    24;
+	int step_default = 24;
+ if (n > 0) {
+  int edges[] = {wins[0].left, wins[0].top,
+      wins[0].extra_w - wins[0].left, wins[0].extra_h - wins[0].top};
+  step_default = 0;
+  for (size_t i = 0; i < sizeof(edges) / sizeof(edges[0]); i++)
+   if (edges[i] > step_default) step_default = edges[i];
+ }
 	if (step_default < 8)
 		step_default = 24;
 	int dx = (opts->cascade_dx >= 0) ? opts->cascade_dx : step_default;
@@ -646,8 +595,8 @@ layout_cascade(struct win *wins, int n, const struct workarea *wa,
 		/* Size so the last cascaded window's bottom-right edge
 		 * lines up with the workarea bottom-right.  All windows
 		 * get the same size in resize mode. */
-		target_w = wa->w - (n - 1) * dx - frame_extra_w(&wins[0]);
-		target_h = wa->h - (n - 1) * dy - frame_extra_h(&wins[0]);
+		target_w = wa->w - (n - 1) * dx - wins[0].extra_w;
+		target_h = wa->h - (n - 1) * dy - wins[0].extra_h;
 		if (target_w < MIN_WIN_W)
 			target_w = MIN_WIN_W;
 		if (target_h < MIN_WIN_H)
@@ -660,8 +609,8 @@ layout_cascade(struct win *wins, int n, const struct workarea *wa,
 		int cw		 = opts->resize ? target_w : wins[i].content_w;
 		int ch		 = opts->resize ? target_h : wins[i].content_h;
 		out[i].id	 = wins[i].id;
-		out[i].content_x = frame_x + content_offset_x(&wins[i]);
-		out[i].content_y = frame_y + content_offset_y(&wins[i]);
+		out[i].content_x = frame_x + wins[i].left;
+		out[i].content_y = frame_y + wins[i].top;
 		out[i].content_w = cw;
 		out[i].content_h = ch;
 	}

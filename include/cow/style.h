@@ -67,7 +67,6 @@ struct cow_style {
 	struct wl_list     link;
 };
 
-void cow_style_init(void);
 void cow_style_fini(void);
 struct cow_style *cow_style_find_by_name(const char *);
 const struct wl_list *cow_styles_head(void);

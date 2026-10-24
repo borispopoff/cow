@@ -22,6 +22,7 @@
 #include <event2/util.h>
 
 #include "cow/module.h"
+#include "cow/module_client.h"
 #include "cow/module_status.h"
 #include "cow/attrs.h"
 
@@ -30,8 +31,8 @@ static void stream_connect(struct cow_module_status_stream *);
 static void
 stream_schedule_retry(struct cow_module_status_stream *stream)
 {
-	if (stream->stopping || event_pending(stream->retry_event,
-		EV_TIMEOUT, NULL))
+	if (stream->stopping ||
+	    event_pending(stream->retry_event, EV_TIMEOUT, NULL))
 		return;
 	struct timeval delay = { .tv_sec = COW_MODULE_STATUS_RETRY_DELAY };
 	evtimer_add(stream->retry_event, &delay);
@@ -51,7 +52,7 @@ static void
 stream_read_cb(struct bufferevent *bev, void *data)
 {
 	struct cow_module_status_stream *stream = data;
-	struct evbuffer *input = bufferevent_get_input(bev);
+	struct evbuffer			*input	= bufferevent_get_input(bev);
 
 	for (;;) {
 		struct evbuffer_ptr end = evbuffer_search_eol(input, NULL, NULL,
@@ -65,8 +66,8 @@ stream_read_cb(struct bufferevent *bev, void *data)
 			stream_disconnect(stream);
 			return;
 		}
-		size_t len = 0;
-		char *line = evbuffer_readln(input, &len, EVBUFFER_EOL_LF);
+		size_t len  = 0;
+		char  *line = evbuffer_readln(input, &len, EVBUFFER_EOL_LF);
 		if (line == NULL)
 			return;
 		stream->callback(line, stream->data);
@@ -88,22 +89,19 @@ stream_connect(struct cow_module_status_stream *stream)
 {
 	if (stream->stopping || stream->bev != NULL)
 		return;
-	int fd = cow_module_status_connect_quiet(stream->program);
-	if (fd < 0) {
-		stream_schedule_retry(stream);
-		return;
-	}
-	evutil_make_socket_nonblocking(fd);
-	stream->bev = bufferevent_socket_new(stream->base, fd,
-	    BEV_OPT_CLOSE_ON_FREE);
+	char path[COW_MODULE_SOCKET_PATH_MAX];
+	if (cow_module_status_path(path, sizeof(path), stream->program))
+		stream->bev = cow_module_event_connect(stream->base,
+		    stream->program, path, stream_read_cb, stream_event_cb,
+		    stream);
 	if (stream->bev == NULL) {
-		close(fd);
 		stream_schedule_retry(stream);
 		return;
 	}
-	bufferevent_setcb(stream->bev, stream_read_cb, NULL, stream_event_cb,
-	    stream);
-	bufferevent_enable(stream->bev, EV_READ);
+	struct timeval timeout = { .tv_sec = COW_MODULE_TIMEOUT_MS / 1000,
+		.tv_usec = (COW_MODULE_TIMEOUT_MS % 1000) * 1000 };
+	bufferevent_set_timeouts(stream->bev, NULL, &timeout);
+	bufferevent_setwatermark(stream->bev, EV_READ, 0, stream->max_line + 1);
 }
 
 static void
@@ -117,13 +115,14 @@ cow_module_status_stream_init(struct cow_module_status_stream *stream,
     struct event_base *base, const char *program, cow_module_status_fn callback,
     void *data)
 {
-	if (stream == NULL || base == NULL || program == NULL || callback == NULL)
+	if (stream == NULL || base == NULL || program == NULL ||
+	    callback == NULL)
 		return false;
 	*stream = (struct cow_module_status_stream) {
-		.base = base,
-		.program = strdup(program),
+		.base	  = base,
+		.program  = strdup(program),
 		.callback = callback,
-		.data = data,
+		.data	  = data,
 		.max_line = COW_MODULE_STATUS_MAX_LINE,
 	};
 	if (stream->program == NULL)

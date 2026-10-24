@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include <assert.h>
 #include <errno.h>
 #include <sys/socket.h>

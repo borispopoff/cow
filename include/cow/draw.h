@@ -70,6 +70,5 @@ void cow_draw_relieve_rect(struct cow_pixbuf *, int, int, int, int, int, uint32_
  * starting at (sx, sy) into dst at (dx, dy).  Pixels in src equal to
  * 'skip_px' are not written (used for the title-text composite).
  */
-void cow_draw_blit_skip(struct cow_pixbuf *, int, int, const uint32_t *, int, int, int, int, int, uint32_t);
 
 #endif /* COW_DRAW_H */

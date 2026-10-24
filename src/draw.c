@@ -147,27 +147,3 @@ cow_draw_relieve_rect(struct cow_pixbuf *p, int x, int y, int w, int h,
 	}
 }
 
-void
-cow_draw_blit_skip(struct cow_pixbuf *dst, int dx, int dy, const uint32_t *src,
-    int src_stride_px, int sx, int sy, int w, int h, uint32_t skip_px)
-{
-	if (dst == NULL || dst->pixels == NULL || src == NULL)
-		return;
-	if (w <= 0 || h <= 0)
-		return;
-	for (int row = 0; row < h; row++) {
-		int y = dy + row;
-		if (y < 0 || y >= dst->height)
-			continue;
-		const uint32_t *srow = src + (sy + row) * src_stride_px + sx;
-		uint32_t       *drow = dst->pixels + y * dst->stride_px;
-		for (int col = 0; col < w; col++) {
-			int x = dx + col;
-			if (x < 0 || x >= dst->width)
-				continue;
-			uint32_t px = srow[col];
-			if (px != skip_px)
-				drow[x] = px;
-		}
-	}
-}

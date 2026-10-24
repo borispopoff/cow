@@ -534,7 +534,6 @@ uint8_t cow_view_set_layer(struct cow_view *, int layer);
 /*
  * Save current geometry for later restore (maximize/expand undo).
  */
-void cow_view_save_geometry(struct cow_view *);
 
 /* Keep unified and per-axis maximized bits in sync. */
 void cow_view_set_maximized(struct cow_view *, bool);
@@ -654,7 +653,6 @@ void cow_view_sync_vxy_from_global(struct cow_view *);
 void cow_view_sync_global_from_vxy(struct cow_view *);
 
 /* Restore saved pre-maximize/pre-expand geometry. */
-void cow_view_restore_saved_geometry(struct cow_view *);
 
 /*
  * JSON serialisation helpers for view metadata.

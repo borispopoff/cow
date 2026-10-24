@@ -126,6 +126,32 @@ main(void)
 		failed = 1;
 	}
 
+ /* An invalid record must not replace an already complete snapshot. */
+ cJSON *bad = cJSON_Parse(json);
+ char oversized[1200];
+ memset(oversized, 'x', sizeof(oversized) - 1);
+ oversized[sizeof(oversized) - 1] = '\0';
+ cJSON *first = cJSON_GetArrayItem(cJSON_GetObjectItem(bad, "windows"), 0);
+ cJSON_ReplaceItemInObject(first, "id", cJSON_CreateString(oversized));
+ char *invalid = cJSON_PrintUnformatted(bad);
+ if (cow_module_snapshot_parse(&snapshot, invalid) || snapshot.n_wins != 600 ||
+     strcmp(snapshot.wins[0].id, "window-0")) {
+  fprintf(stderr, "oversized identity replaced the previous snapshot\n");
+  failed = 1;
+ }
+ free(invalid);
+ cJSON_Delete(bad);
+ bad = cJSON_Parse(json);
+ first = cJSON_GetArrayItem(cJSON_GetObjectItem(bad, "outputs"), 3);
+ cJSON_ReplaceItemInObject(first, "name", cJSON_CreateString(oversized));
+ invalid = cJSON_PrintUnformatted(bad);
+ if (cow_module_snapshot_parse(&snapshot, invalid) || snapshot.n_outs != 24) {
+  fprintf(stderr, "oversized output name replaced the previous snapshot\n");
+  failed = 1;
+ }
+ free(invalid);
+ cJSON_Delete(bad);
+
 out:
 	cow_module_snapshot_fini(&snapshot);
 	free(json);

@@ -3,6 +3,7 @@
 executable('cowrearrange',
     ['src/cowrearrange.c'],
     '../../src/json_util.c',
+    '../../src/module_window.c',
     '../../src/module.c',
     '../../src/module_output.c',
     '../../src/output_selector.c',

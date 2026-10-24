@@ -22,6 +22,7 @@
 #include <pango/pangocairo.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -1000,6 +1001,7 @@ usage(void)
 int
 main(int argc, char **argv)
 {
+	signal(SIGPIPE, SIG_IGN);
 	const char *timezone = getenv("TZ");
 	initial_timezone_set = timezone != NULL;
 	if (initial_timezone_set)

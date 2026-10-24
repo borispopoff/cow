@@ -79,11 +79,11 @@ cow_container_layout_minimum(struct cow_container_layout *node, int gap,
 	    !cow_container_layout_minimum(node->child[0], gap, &aw, &ah) ||
 	    !cow_container_layout_minimum(node->child[1], gap, &bw, &bh))
 		return false;
-	if (cow_container_layout_hidden(node->child[0]) ||
-	    cow_container_layout_hidden(node->child[1])) {
+	node->hidden = node->child[0]->hidden && node->child[1]->hidden;
+	if (node->child[0]->hidden || node->child[1]->hidden) {
 		*width = node->min_width = maximum(aw, bw);
 		*height = node->min_height = maximum(ah, bh);
-		node->collapsed = cow_container_layout_hidden(node->child[0]) ?
+		node->collapsed = node->child[0]->hidden ?
 		    node->child[1]->collapsed : node->child[0]->collapsed;
 		return true;
 	}
@@ -117,12 +117,11 @@ arrange(struct cow_container_layout *node, struct cow_box box, int gap)
 	node->divider = (struct cow_box) { 0 };
 	if (node->axis == COW_CONTAINER_LEAF)
 		return;
-	if (cow_container_layout_hidden(node->child[0]) ||
-	    cow_container_layout_hidden(node->child[1])) {
+	if (node->child[0]->hidden || node->child[1]->hidden) {
 		struct cow_box empty = { .x = box.x, .y = box.y };
 		for (int i = 0; i < 2; i++)
 			arrange(node->child[i],
-			    cow_container_layout_hidden(node->child[i]) ? empty : box,
+			    node->child[i]->hidden ? empty : box,
 			    gap);
 		return;
 	}

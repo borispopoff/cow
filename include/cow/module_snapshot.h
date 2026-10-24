@@ -20,6 +20,7 @@
 #include <stddef.h>
 
 #include "cow/module_theme.h"
+#include "cow/module_window.h"
 
 struct cow_module_desk {
 	int  nr;
@@ -56,22 +57,7 @@ struct cow_module_output_state {
 	size_t n_page_backgrounds;
 };
 
-struct cow_module_window_state {
-	char id[128];
-	char container_window_id[128];
-	char app_id[128];
-	char title[256];
-	char output[128];
-	char icon[1024];
-	int  desk;
-	int  x, y;
-	int  vx, vy, w, h;
-	int  icon_vx, icon_vy, icon_w, icon_h;
-	int  focused;
-	int  iconified;
-	bool container_hidden;
-	int stack_order;
-};
+
 
 struct cow_module_snapshot {
 	struct cow_module_output_state *outs;

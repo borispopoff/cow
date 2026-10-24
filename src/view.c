@@ -2119,18 +2119,6 @@ cow_view_set_layer(struct cow_view *view, int requested)
 }
 
 void
-cow_view_save_geometry(struct cow_view *view)
-{
-	/* Save virtual (page-grid) coordinates, not the rendered
-	 * global position which may be negative when the window is
-	 * on a different page from the current viewport. */
-	view->saved_x	   = view->vx;
-	view->saved_y	   = view->vy;
-	view->saved_width  = view->content_width;
-	view->saved_height = view->content_height;
-}
-
-void
 cow_view_set_maximized(struct cow_view *view, bool max)
 {
 	if (!max && cow_container_is_split(view)) {
@@ -3585,26 +3573,6 @@ cow_view_sync_global_from_vxy(struct cow_view *view)
 	view->x = view->output->x + (view->vx - view->desk->page_vx);
 	view->y = view->output->y + (view->vy - view->desk->page_vy);
 	cow_container_sync_frame(view);
-}
-
-void
-cow_view_restore_saved_geometry(struct cow_view *view)
-{
-	/*
-	 * saved_x/y are in virtual (vx/vy) coordinates.  Convert to global
-	 * for the pending_resize, which will re-sync vx/vy when applied.
-	 */
-	int gx = view->saved_x;
-	int gy = view->saved_y;
-	if (view->output != NULL && view->desk != NULL) {
-		gx = view->output->x + (view->saved_x - view->desk->page_vx);
-		gy = view->output->y + (view->saved_y - view->desk->page_vy);
-	}
-	cow_view_set_pending_geometry(view, gx, gy, view->saved_width,
-	    view->saved_height);
-	cow_view_set_maximized(view, false);
-	cow_view_clear_expanded_state(view);
-	view->icon_inverted_button = -1;
 }
 
 void

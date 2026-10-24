@@ -2326,12 +2326,6 @@ cow_wm_set_cursor_hidden(bool hidden)
 	cow_update_request(COW_UPDATE_MANAGE);
 }
 
-bool
-cow_wm_cursor_hidden(void)
-{
-	return cow_wm.wl_cursor_hidden;
-}
-
 void
 cow_wm_cursor_hide_configure(void)
 {

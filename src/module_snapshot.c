@@ -24,8 +24,7 @@
 static int
 json_int(cJSON *object, const char *name)
 {
-	cJSON *item = cJSON_GetObjectItem(object, name);
-	return cJSON_IsNumber(item) ? item->valueint : 0;
+	return cow_json_int(object, name, 0);
 }
 
 static void
@@ -67,8 +66,9 @@ parse_outputs(struct cow_module_snapshot *snapshot, cJSON *array)
 	cJSON_ArrayForEach(item, array)
 	{
 		struct cow_module_output_state *output = &snapshot->outs[index++];
-		cow_json_copy_string(item, "name", output->name,
-		    sizeof(output->name));
+		if (!cow_json_copy_string_exact(item, "name", output->name,
+      sizeof(output->name))) return false;
+  snapshot->n_outs = index;
 		output->number = json_int(item, "number");
 		output->x = json_int(item, "x");
 		output->y = json_int(item, "y");
@@ -138,35 +138,9 @@ parse_windows(struct cow_module_snapshot *snapshot, cJSON *array)
 	size_t index = 0;
 	cJSON_ArrayForEach(item, array)
 	{
-		struct cow_module_window_state *window = &snapshot->wins[index++];
-		cow_json_copy_string(item, "id", window->id, sizeof(window->id));
-		cow_json_copy_string(item, "container_window_id",
-		    window->container_window_id, sizeof(window->container_window_id));
-		cow_json_copy_string(item, "app_id", window->app_id,
-		    sizeof(window->app_id));
-		cow_json_copy_string(item, "title", window->title,
-		    sizeof(window->title));
-		cow_json_copy_string(item, "output", window->output,
-		    sizeof(window->output));
-		cow_json_copy_string(item, "icon", window->icon,
-		    sizeof(window->icon));
-		window->desk = json_int(item, "desk");
-		window->x = json_int(item, "x");
-		window->y = json_int(item, "y");
-		window->vx = json_int(item, "vx");
-		window->vy = json_int(item, "vy");
-		window->w = json_int(item, "width");
-		window->h = json_int(item, "height");
-		window->icon_vx = json_int(item, "icon_vx");
-		window->icon_vy = json_int(item, "icon_vy");
-		window->icon_w = json_int(item, "icon_width");
-		window->icon_h = json_int(item, "icon_height");
-		window->focused = cJSON_IsTrue(cJSON_GetObjectItem(item, "focused"));
-		window->iconified = cJSON_IsTrue(
-		    cJSON_GetObjectItem(item, "iconified"));
-		window->container_hidden = cJSON_IsTrue(
-		    cJSON_GetObjectItem(item, "container_hidden"));
-		window->stack_order = json_int(item, "stack_order");
+  if (!cow_module_window_parse(&snapshot->wins[index], item))
+   return false;
+  index++;
 	}
 	snapshot->n_wins = index;
 	return true;

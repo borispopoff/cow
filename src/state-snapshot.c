@@ -222,6 +222,13 @@ state_snapshot_view(const struct cow_view *view)
 	rec_set_number(r, "frame_y", frame.y);
 	rec_set_number(r, "frame_width", frame.width);
 	rec_set_number(r, "frame_height", frame.height);
+ /* Size-independent decoration extents also describe shaded windows. */
+ int extra_w, extra_h, frame_left, frame_top;
+ cow_titlebar_frame_geometry(view, 0, 0, &extra_w, &extra_h, &frame_left, &frame_top);
+ rec_set_number(r, "frame_left", frame_left);
+ rec_set_number(r, "frame_top", frame_top);
+ rec_set_number(r, "frame_right", extra_w - frame_left);
+ rec_set_number(r, "frame_bottom", extra_h - frame_top);
 	rec_set_number(r, "icon_x", view->icon_x);
 	rec_set_number(r, "icon_y", view->icon_y);
 	rec_set_number(r, "icon_vx",

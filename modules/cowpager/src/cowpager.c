@@ -37,6 +37,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -59,6 +60,7 @@
 #include "cow/wayland_events.h"
 #include "cow/module_snapshot.h"
 #include "cow/module_status.h"
+#include "cow/module_client.h"
 #include "xdg-shell-client-protocol.h"
 
 #define PROG "cowpager"
@@ -455,6 +457,7 @@ static state_t	       g_state;
 static int	       g_dirty;
 static struct event   *redraw_event;
 static struct cow_module_status_stream status_stream;
+static struct cow_module_client command_client;
 
 static void do_render(const state_t *);
 
@@ -493,7 +496,7 @@ ipc_send(const char *cmd)
 {
 	if (opt_verbose)
 		fprintf(stderr, "cowpager: ipc_send: %s\n", cmd);
-	(void)cow_module_cmd_execute("cowpager", cmd, true);
+	(void)cow_module_client_submit(&command_client, cmd, NULL, NULL);
 }
 
 static void
@@ -3473,6 +3476,7 @@ usage(void)
 int
 main(int argc, char *argv[])
 {
+	signal(SIGPIPE, SIG_IGN);
 	int opt;
 	bool explicit_config = false;
 	char *config_path = NULL;
@@ -3601,6 +3605,7 @@ main(int argc, char *argv[])
 		return 1;
 	}
 
+	cow_module_client_init(&command_client, base, PROG);
 	bool wl_ready = cow_wayland_events_init(&wl_events, base, display,
 	    wayland_cb, NULL);
 	redraw_event = event_new(base, -1, 0, redraw_cb, NULL);
@@ -3620,6 +3625,7 @@ main(int argc, char *argv[])
 	}
 
 	cow_wayland_events_fini(&wl_events);
+	cow_module_client_fini(&command_client);
 	cow_module_status_stream_fini(&status_stream);
 	if (redraw_event != NULL) {
 		event_free(redraw_event);

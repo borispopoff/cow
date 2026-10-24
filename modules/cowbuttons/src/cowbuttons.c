@@ -41,12 +41,14 @@
 #include "cow/memory.h"
 #include "cow/module.h"
 #include "cow/json_util.h"
+#include "cow/module_window.h"
 #include "cow/module_config.h"
 #include "cow/module_cursor.h"
 #include "cow/module_draw.h"
 #include "cow/shm_buffer.h"
 #include "cow/wayland_events.h"
 #include "cow/module_status.h"
+#include "cow/module_client.h"
 #include "cow/output_selector.h"
 #include "cow/text.h"
 #include "cow/util.h"
@@ -246,25 +248,12 @@ struct external_client {
 	bool		      external_starting;
 	struct timespec	      external_started;
 	char		     *external_request;
+	char *external_pending;
+	bool external_invalidated, external_failed;
 	pid_t		      external_pid;
 };
 
-struct win_info {
-	char id[128];
-	char app_id[128];
-	char title[256];
-	char display_title[256];
-	char   attachment_host[128];
-	char   attachment_slot[64];
-	char   container_id[128];
-	bool   attachment_visible;
-	int  x;
-	int  y;
-	int  width;
-	int  height;
-	struct cow_box frame;
-	double raise_seq;
-};
+
 
 struct cell {
 	bool		  drag;
@@ -354,6 +343,7 @@ static struct block *blocks;
 static int	   n_blocks;
 
 static struct cow_module_status_stream status_stream;
+static struct cow_module_client command_client;
 static struct state    current_state;
 static cJSON				 *external_windows;
 static int	       dirty = 1;
@@ -3245,7 +3235,7 @@ render(void)
 static void
 ipc_send(const char *cmd)
 {
-	(void)cow_module_cmd_execute(PROG, cmd, true);
+	(void)cow_module_client_submit(&command_client, cmd, NULL, NULL);
 }
 
 static void
@@ -3456,49 +3446,10 @@ script_cells_stop(void)
 	script_event_base = NULL;
 }
 
-static char *
-ipc_query(const char *cmd)
-{
-	return cow_module_cmd_request(PROG, cmd, true);
-}
+
 
 static void
-win_from_json(struct win_info *wi, cJSON *w)
-{
-	cJSON *v;
-
-	memset(wi, 0, sizeof(*wi));
-#define GS(k, f, z)                    \
-	v = cJSON_GetObjectItem(w, k); \
-	if (cJSON_IsString(v))         \
-		strlcpy(wi->f, v->valuestring, z)
-#define GN(k, f)                       \
-	v = cJSON_GetObjectItem(w, k); \
-	if (cJSON_IsNumber(v))         \
-		wi->f = (int)v->valuedouble
-	GS("id", id, sizeof(wi->id));
-	GS("app_id", app_id, sizeof(wi->app_id));
-	GS("title", title, sizeof(wi->title));
-	GS("display_title", display_title, sizeof(wi->display_title));
-	GS("attachment_host", attachment_host, sizeof(wi->attachment_host));
-	GS("attachment_slot", attachment_slot, sizeof(wi->attachment_slot));
-	GS("container_id", container_id, sizeof(wi->container_id));
-	wi->attachment_visible = cJSON_IsTrue(
-	    cJSON_GetObjectItem(w, "attachment_visible"));
-	GN("x", x);
-	GN("y", y);
-	GN("width", width);
-	GN("height", height);
-	(void)cow_json_get_box(w, "frame_", &wi->frame);
-	v = cJSON_GetObjectItem(w, "raise_seq");
-	if (cJSON_IsNumber(v))
-		wi->raise_seq = v->valuedouble;
-#undef GN
-#undef GS
-}
-
-static void
-win_frame_edges(const struct win_info *w, int *left, int *top, int *right,
+win_frame_edges(const struct cow_module_window_state *w, int *left, int *top, int *right,
     int *bottom)
 {
 	*left = w->frame.x;
@@ -3507,32 +3458,17 @@ win_frame_edges(const struct win_info *w, int *left, int *top, int *right,
 	*bottom = w->frame.y + w->frame.height;
 }
 
-static cJSON *
-windows_snapshot(void)
-{
-	char *response = ipc_query("show -a window");
-	if (!response)
-		return NULL;
-	cJSON *root = cJSON_Parse(response);
-	free(response);
-	cJSON *windows = cJSON_DetachItemFromObject(root, "data");
-	cJSON_Delete(root);
-	if (!cJSON_IsArray(windows)) {
-		cJSON_Delete(windows);
-		return NULL;
-	}
-	return windows;
-}
 
 static bool
-panel_find(const cJSON *windows, struct win_info *panel)
+panel_find(const cJSON *windows, struct cow_module_window_state *panel)
 {
 	int	     matches = 0;
 	const cJSON *item;
 	cJSON_ArrayForEach(item, windows)
 	{
-		struct win_info w;
-		win_from_json(&w, (cJSON *)item);
+		struct cow_module_window_state w;
+		if (!cow_module_window_parse(&w, item) || !w.has_frame || w.title_truncated)
+			continue;
 		if (!strcmp(w.app_id, PROG) &&
 		    !strcmp(w.title, instance_title)) {
 			*panel = w;
@@ -3544,12 +3480,9 @@ panel_find(const cJSON *windows, struct win_info *panel)
 }
 
 static bool
-windows_find_panel(__unused struct panel_selection *p, struct win_info *panel)
+windows_find_panel(__unused struct panel_selection *p, struct cow_module_window_state *panel)
 {
-	cJSON *windows = windows_snapshot();
-	bool   found   = panel_find(windows, panel);
-	cJSON_Delete(windows);
-	return found;
+	return panel_find(external_windows, panel);
 }
 
 static bool
@@ -3656,8 +3589,41 @@ external_draw_frame(struct cell *cell, int x, int y, int width, int height,
 	return true;
 }
 
+static void
+external_invalidate(struct external_client *p)
+{
+	xstrset(&p->external_request, NULL);
+	p->external_invalidated = true;
+	p->external_failed	= false;
+}
+
+static void
+external_attached(const char *response, void *data)
+{
+	struct external_client *p = data;
+	cJSON *root = response ? cJSON_ParseWithOpts(response, NULL, true) :
+				 NULL;
+	bool   ok   = cJSON_IsTrue(cJSON_GetObjectItem(root, "ok"));
+	if (!p->external_invalidated) {
+		if (ok)
+			xstrset(&p->external_request, p->external_pending);
+		else {
+			const cJSON *error = cJSON_GetObjectItem(root, "error");
+			fprintf(stderr, "%s: panel %s: %s\n", PROG,
+			    selected_panels[p->panel].name,
+			    cJSON_IsString(error) ?
+				error->valuestring :
+				"attachment outcome unknown; toggle the panel to retry");
+			p->external_failed = true;
+			p->enabled	   = false;
+		}
+	}
+	cJSON_Delete(root);
+	xstrset(&p->external_pending, NULL);
+}
+
 static bool
-external_attach(int index, const struct win_info *host)
+external_attach(int index, const struct cow_module_window_state *host)
 {
 	struct external_client *p	= &cells[index].external;
 	struct panel_selection *panel	= &selected_panels[p->panel];
@@ -3747,44 +3713,39 @@ external_attach(int index, const struct win_info *host)
 		free(command);
 		return true;
 	}
-	char  *response = ipc_query(command);
-	cJSON *root	= response ? cJSON_Parse(response) : NULL;
-	free(response);
-	bool ok = cJSON_IsTrue(cJSON_GetObjectItem(root, "ok"));
-	if (!ok) {
-		const cJSON *error = cJSON_GetObjectItem(root, "error");
-		fprintf(stderr, "%s: panel %s: %s\n", PROG, panel->name,
-		    cJSON_IsString(error) ? error->valuestring :
-					    "attachment failed");
+	if (p->external_pending || p->external_failed) {
+		free(command);
+		return false;
 	}
-	if (ok)
-		xstrset(&p->external_request, command);
-	free(command);
-	cJSON_Delete(root);
-	return ok;
+	p->external_pending	= command;
+	p->external_invalidated = false;
+	if (!cow_module_client_submit(&command_client, command,
+		external_attached, p)) {
+		xstrset(&p->external_pending, NULL);
+		p->external_failed = true;
+	}
+	return false; /* The next refresh can use the acknowledged slot. */
 }
 
 static void
-external_cancel(int index, const struct win_info *host)
+external_cancel(int index, const struct cow_module_window_state *host)
 {
 	char *command;
 	xasprintf(&command, "window-attach -t '#%s' -n slot-%d -X", host->id,
 	    index);
-	free(ipc_query(command));
+	ipc_send(command);
 	free(command);
-	xstrset(&cells[index].external.external_request, NULL);
+	external_invalidate(&cells[index].external);
 }
 
 static void
-external_start(int index, const struct win_info *host, const cJSON *windows)
+external_start(int index, const struct cow_module_window_state *host, const cJSON *windows)
 {
 	struct external_client *p = &cells[index].external;
 	/* Register the slot before the child can map, not on a later snapshot.
 	 */
-	if (!external_attach(index, host)) {
-		p->enabled = false;
+	if (!external_attach(index, host))
 		return;
-	}
 	p->respawning		      = false;
 	struct panel_selection *panel = &selected_panels[p->panel];
 	cJSON_Delete(p->external_before);
@@ -3829,7 +3790,7 @@ external_refresh(void)
 	if (!running)
 		return;
 	const cJSON    *windows = external_windows;
-	struct win_info host	= { 0 };
+	struct cow_module_window_state host	= { 0 };
 	if (!windows || !panel_find(windows, &host)) {
 		return;
 	}
@@ -3842,7 +3803,7 @@ external_refresh(void)
 		if (!p->external_command)
 			continue;
 		external_reap(p);
-		struct win_info found = { 0 };
+		struct cow_module_window_state found = { 0 };
 		char		slot[64];
 		snprintf(slot, sizeof(slot), "slot-%d", i);
 		const cJSON *item;
@@ -3851,8 +3812,9 @@ external_refresh(void)
 		    !p->external_starting && !p->external_id[0];
 		cJSON_ArrayForEach(item, windows)
 		{
-			struct win_info w;
-			win_from_json(&w, (cJSON *)item);
+			struct cow_module_window_state w;
+			if (!cow_module_window_parse(&w, item) || !w.has_frame || w.title_truncated)
+			continue;
 			bool ours = !strcmp(w.attachment_host, host.id) &&
 			    !strcmp(w.attachment_slot, slot);
 			if (ours ||
@@ -3888,10 +3850,10 @@ external_refresh(void)
 			    p->external_app_id);
 			p->enabled = false;
 		} else if (matches == 1) {
-			if (p->mapped &&
+			if (p->mapped && !p->external_pending &&
 			    (strcmp(found.attachment_host, host.id) ||
 				strcmp(found.attachment_slot, slot)))
-				xstrset(&p->external_request, NULL);
+				external_invalidate(p);
 			strlcpy(p->external_id, found.id,
 			    sizeof(p->external_id));
 			p->external_starting = false;
@@ -3902,6 +3864,8 @@ external_refresh(void)
 			 * a no-op.
 			 */
 			bool mapped = external_attach(i, &host);
+			if (p->external_pending)
+				mapped = p->mapped;
 			changed |= mapped != p->mapped;
 			p->mapped = mapped;
 		} else if (p->external_id[0]) {
@@ -3914,7 +3878,7 @@ external_refresh(void)
 			}
 			p->external_id[0] = '\0';
 			p->mapped	  = false;
-			xstrset(&p->external_request, NULL);
+			external_invalidate(p);
 			changed = true;
 		} else if (p->external_starting) {
 			/* Keep a pending slot in step with host size and visibility.
@@ -3981,7 +3945,7 @@ update_toplevel_size(void)
 }
 
 static void
-panel_reposition_toplevel(int handle, const struct win_info *before, int old_x,
+panel_reposition_toplevel(int handle, const struct cow_module_window_state *before, int old_x,
     int old_y)
 {
 	struct panel_selection *p;
@@ -4011,7 +3975,7 @@ panel_reposition_toplevel(int handle, const struct win_info *before, int old_x,
 static void
 panel_toggle(int handle)
 {
-	struct win_info before = { 0 };
+	struct cow_module_window_state before = { 0 };
 	int		panel  = cells[handle].target_panel;
 	int		old_x  = col_offset(cells[handle].col);
 	int		old_y  = row_offset(cells[handle].row);
@@ -4040,7 +4004,7 @@ panel_toggle(int handle)
 		if (cells[i].type != CELL_EXTERNAL || cells[i].panel != panel)
 			continue;
 		cells[i].external.enabled = true;
-		xstrset(&cells[i].external.external_request, NULL);
+		external_invalidate(&cells[i].external);
 	}
 	externals_sync();
 	update_toplevel_size();
@@ -4413,7 +4377,7 @@ external_toggle(int index)
 	struct external_client *p = &cells[index].external;
 	p->collapsed		  = !p->collapsed;
 	p->enabled		  = true;
-	xstrset(&p->external_request, NULL);
+	external_invalidate(p);
 	externals_sync();
 	update_toplevel_size();
 	render();
@@ -4514,7 +4478,7 @@ pointer_button(__unused void *data, __unused struct wl_pointer *p,
 			return;
 		}
 		cells[pressed].external.enabled = true;
-		xstrset(&cells[pressed].external.external_request, NULL);
+		external_invalidate(&cells[pressed].external);
 		externals_sync();
 	}
 }
@@ -4799,6 +4763,7 @@ apply_cow_config(const char *path)
 int
 main(int argc, char **argv)
 {
+	signal(SIGPIPE, SIG_IGN);
 	char *config_path = NULL;
 	struct wl_registry *reg;
 	struct event_base *base;
@@ -4890,6 +4855,7 @@ main(int argc, char **argv)
 		fprintf(stderr, "%s: failed to initialise event loop\n", PROG);
 		return 1;
 	}
+	cow_module_client_init(&command_client, base, PROG);
 	bool wl_ready = cow_wayland_events_init(&wl_events, base, display,
 	    wayland_cb, NULL);
 	click_timer = evtimer_new(base, click_timer_cb, NULL);
@@ -4922,6 +4888,7 @@ main(int argc, char **argv)
 		click_timer = NULL;
 	}
 	script_cells_stop();
+	cow_module_client_fini(&command_client);
 	cow_module_status_stream_fini(&status_stream);
 	event_base_free(base);
 
@@ -4973,6 +4940,7 @@ main(int argc, char **argv)
 		free(cells[i].external.match_title);
 		cJSON_Delete(cells[i].external.external_before);
 		free(cells[i].external.external_request);
+		free(cells[i].external.external_pending);
 	}
 	cJSON_Delete(external_windows);
 	xfree(blocks);

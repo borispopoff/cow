@@ -174,5 +174,24 @@ main(int argc, char **argv)
 	xdg_toplevel_configure(NULL, NULL, 900, 96, &states);
 	CHECK(expanded_w == 900);
 	wl_array_release(&states);
+	/* A reply to an obsolete slot request cannot authorize a launch. */
+ struct external_client attachment = { .panel = 0, .enabled = true };
+ attachment.external_pending = xstrdup("old slot");
+ external_invalidate(&attachment);
+ external_attached("{\"ok\":true}", &attachment);
+ CHECK(!attachment.external_request && !attachment.external_pending);
+ attachment.external_invalidated = false;
+ attachment.external_pending = xstrdup("current slot");
+ external_attached("{\"ok\":true}", &attachment);
+ CHECK(attachment.external_request &&
+     !strcmp(attachment.external_request, "current slot"));
+ external_invalidate(&attachment);
+ attachment.external_invalidated = false;
+ attachment.external_pending = xstrdup("uncertain slot");
+ external_attached(NULL, &attachment);
+ CHECK(attachment.external_failed && !attachment.enabled);
+ CHECK(!attachment.external_request && !attachment.external_pending);
+ external_invalidate(&attachment);
+ CHECK(!attachment.external_failed);
 	return 0;
 }

@@ -480,6 +480,28 @@ executable('moocow',
     install: true,
 )
 
+module_transport_test = executable('test-module-transport',
+    'tests/module-transport.c',
+    'src/module.c',
+    'src/util.c',
+    'vendor/cJSON.c',
+    c_args: ['-DCOW_MODULE_TIMEOUT_MS=200', '-DCOW_MODULE_RESPONSE_MAX=4096'],
+    include_directories: include_dirs,
+)
+test('module-transport', module_transport_test)
+
+module_client_test = executable('test-module-client',
+    'tests/module-client.c',
+    'src/module_client.c',
+    'src/module.c',
+    'src/util.c',
+    'vendor/cJSON.c',
+    c_args: ['-DCOW_MODULE_TIMEOUT_MS=200'],
+    include_directories: include_dirs,
+    dependencies: libevent,
+)
+test('module-client', module_client_test)
+
 icon_placement_test = executable('test-icon-placement',
     'tests/icon-placement.c',
     'src/icon_placement.c',
@@ -652,6 +674,7 @@ module_snapshot_test = executable('test-module-snapshot',
     'src/module_snapshot.c',
     'src/module_theme.c',
     'src/json_util.c',
+    'src/module_window.c',
     'src/colour.c',
     'src/memory.c',
     'vendor/cJSON.c',
@@ -675,6 +698,7 @@ shared_utils_test = executable('test-shared-utils',
     'src/module_config.c',
     'src/util.c',
     'src/json_util.c',
+    'src/module_window.c',
     'src/shm_util.c',
     'vendor/cJSON.c',
     include_directories: include_dirs,
@@ -697,6 +721,15 @@ wayland_events_test = executable('test-wayland-events',
     dependencies: [libevent, wayland_client],
 )
 test('wayland-events', wayland_events_test)
+
+module_window_test = executable('test-module-window',
+    'tests/module-window.c',
+    'src/module_window.c',
+    'src/json_util.c',
+    'vendor/cJSON.c',
+    include_directories: include_dirs,
+)
+test('module-window', module_window_test)
 
 state_value_test = executable('test-state-value',
     'tests/state-value.c',

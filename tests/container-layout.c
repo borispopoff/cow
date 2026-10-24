@@ -133,6 +133,25 @@ main(void)
 	a.hidden = false;
 	CHECK(cow_container_layout_arrange(&root, box, 4));
 	CHECK(a.box.width >= a.min_width && root.share == share);
+	/* Recompute branch visibility after hiding and restoring descendants.
+	 */
+	b.hidden = c.hidden = true;
+	CHECK(cow_container_layout_arrange(&root, box, 4));
+	CHECK(right.hidden && !root.hidden);
+	CHECK(b.box.width == 0 && c.box.height == 0);
+	CHECK(a.box.width == box.width && a.box.height == box.height);
+	a.hidden = true;
+	CHECK(cow_container_layout_arrange(&root, box, 4));
+	CHECK(root.hidden && right.hidden);
+	CHECK(a.box.width == 0 && c.box.height == 0);
+	c.hidden = false;
+	/* Public visibility queries remain fresh before measurement. */
+	CHECK(!cow_container_layout_hidden(&root));
+	CHECK(cow_container_layout_arrange(&root, box, 4));
+	CHECK(!root.hidden && !right.hidden);
+	CHECK(c.box.width == box.width && c.box.height == box.height);
+	a.hidden = b.hidden = false;
+	CHECK(cow_container_layout_arrange(&root, box, 4));
 	root.share = 0;
 	CHECK(!cow_container_layout_arrange(&root, box, 0));
 	root.share = 5000;

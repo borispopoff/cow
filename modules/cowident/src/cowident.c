@@ -32,6 +32,7 @@
 #include "cow/module_cursor.h"
 #include "cow/shm_buffer.h"
 #include "cow/json_util.h"
+#include "cow/module_window.h"
 #include "cow/memory.h"
 #include "cow/text.h"
 
@@ -39,7 +40,7 @@
 #include "xdg-output-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 
-#define ID_LEN 64
+#define ID_LEN 128
 #define MAX_VALUE_WIDTH 480
 
 /*
@@ -244,24 +245,24 @@ fetch_views(void)
 		cJSON *w = cJSON_GetArrayItem(data, i);
 		if (!w)
 			continue;
-		struct cow_box frame;
-		if (!cow_json_get_box(w, "frame_", &frame))
+		struct cow_module_window_state record;
+		if (!cow_module_window_parse(&record, w) || !record.has_frame)
 			continue;
 
 		struct view_info *v = &views[n_views];
 		memset(v, 0, sizeof(*v));
 
-		cow_json_copy_string(w, "id", v->id, sizeof(v->id));
+		memcpy(v->id, record.id, sizeof(v->id));
 		v->app_id = dup_jstr(w, "app_id");
 		v->title = dup_jstr(w, "title");
 		v->output = dup_jstr(w, "output");
 		v->desk		   = get_jnum(w, "desk", -1);
-		v->x		   = get_jnum(w, "x", 0);
-		v->y		   = get_jnum(w, "y", 0);
-		v->vx		   = get_jnum(w, "vx", 0);
-		v->vy		   = get_jnum(w, "vy", 0);
-		v->width	   = get_jnum(w, "width", 0);
-		v->height	   = get_jnum(w, "height", 0);
+		v->x		   = record.x;
+		v->y		   = record.y;
+		v->vx		   = record.vx;
+		v->vy		   = record.vy;
+		v->width	   = record.w;
+		v->height	   = record.h;
 		v->focused	   = get_jbool(w, "focused");
 		v->maximized	   = get_jbool(w, "maximized");
 		v->shaded	   = get_jbool(w, "shaded");
@@ -270,7 +271,7 @@ fetch_views(void)
 		v->use_ssd	   = get_jbool(w, "use_ssd");
 		v->title_thickness = get_jnum(w, "title_thickness", 0);
 		v->border_width	   = get_jnum(w, "border_width", 0);
-		v->raise_seq	   = (uint64_t)get_jnum(w, "raise_seq", 0);
+		v->raise_seq	   = (uint64_t)record.raise_seq;
 
 		cJSON *sq = cJSON_GetObjectItem(w, "squeeze");
 		cow_json_copy_string(sq, "mode", v->squeeze_mode,
@@ -278,10 +279,10 @@ fetch_views(void)
 		cow_json_copy_string(sq, "justify", v->squeeze_justify,
 		    sizeof(v->squeeze_justify));
 
-		v->frame_x = frame.x;
-		v->frame_y = frame.y;
-		v->frame_w = frame.width;
-		v->frame_h = frame.height;
+		v->frame_x = record.frame.x;
+		v->frame_y = record.frame.y;
+		v->frame_w = record.frame.width;
+		v->frame_h = record.frame.height;
 
 		n_views++;
 	}

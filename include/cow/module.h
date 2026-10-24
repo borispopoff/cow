@@ -21,11 +21,22 @@
 
 #include "cow/module_protocol.h"
 
-#define COW_MODULE_SOCKET_PATH_MAX     4096
-#define COW_MODULE_RESPONSE_INITIAL    65536
-#define COW_MODULE_STATUS_RETRIES      30
-#define COW_MODULE_STATUS_RETRY_DELAY  1
-#define COW_MODULE_ACK_BUFFER_SIZE     4096
+#define COW_MODULE_SOCKET_PATH_MAX 4096
+#define COW_MODULE_RESPONSE_INITIAL 65536
+#define COW_MODULE_STATUS_RETRIES 30
+#define COW_MODULE_STATUS_RETRY_DELAY 1
+#define COW_MODULE_ACK_BUFFER_SIZE 4096
+#ifndef COW_MODULE_TIMEOUT_MS
+#define COW_MODULE_TIMEOUT_MS 3000
+#endif
+#ifndef COW_MODULE_RESPONSE_MAX
+#define COW_MODULE_RESPONSE_MAX (16 * 1024 * 1024)
+#endif
+
+/* Requests have a total deadline and are never automatically retried.
+ * NULL/false after sending does not imply the command was not executed.
+ * Line responses must include a newline; truncated EOF is an error.
+ */
 
 bool  cow_module_cmd_path(char *, size_t, const char *);
 bool  cow_module_status_path(char *, size_t, const char *);

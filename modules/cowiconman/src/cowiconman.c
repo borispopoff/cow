@@ -21,6 +21,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -43,6 +44,7 @@
 #include "cow/wayland_events.h"
 #include "cow/module_snapshot.h"
 #include "cow/module_status.h"
+#include "cow/module_client.h"
 #include "cow/text.h"
 #include "cow/util.h"
 #include "xdg-shell-client-protocol.h"
@@ -206,6 +208,7 @@ static int    layout_rows = 1;
 
 static state_t    global_state;
 static struct cow_module_status_stream status_stream;
+static struct cow_module_client command_client;
 
 static struct row *rows;
 static win_t *group_wins;
@@ -1708,7 +1711,7 @@ do_render(const state_t *st)
 static void
 ipc_send(const char *cmd)
 {
-	(void)cow_module_cmd_execute(PROG, cmd, true);
+	(void)cow_module_client_submit(&command_client, cmd, NULL, NULL);
 }
 
 static void
@@ -2225,6 +2228,7 @@ parse_args(int argc, char **argv, char **config_path)
 int
 main(int argc, char **argv)
 {
+	signal(SIGPIPE, SIG_IGN);
 	char		   *config_path = NULL;
 	bool		    explicit_config;
 	bool		    config_loaded = false;
@@ -2286,6 +2290,7 @@ main(int argc, char **argv)
 		fprintf(stderr, "%s: failed to initialise event loop\n", PROG);
 		return 1;
 	}
+	cow_module_client_init(&command_client, base, PROG);
 	bool wl_ready = cow_wayland_events_init(&wl_events, base, display,
 	    wayland_cb, NULL);
 	if (!wl_ready || !cow_module_status_stream_init(&status_stream, base, PROG,
@@ -2302,6 +2307,7 @@ main(int argc, char **argv)
 	}
 
 	cow_wayland_events_fini(&wl_events);
+	cow_module_client_fini(&command_client);
 	cow_module_status_stream_fini(&status_stream);
 	event_base_free(base);
 

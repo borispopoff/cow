@@ -17,6 +17,11 @@
 #include "cow/util.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdint.h>
+#include <time.h>
+#include "cJSON.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,36 +29,82 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+static int64_t
+now_ms(void)
+{
+	struct timespec now;
+	if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+		return -1;
+	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
 static bool
-send_identity(int fd, const char *prog)
+wait_ready(int fd, short events, int64_t deadline)
+{
+	for (;;) {
+		int64_t now = now_ms();
+		if (now < 0)
+			return false;
+		if (now >= deadline) {
+			errno = ETIMEDOUT;
+			return false;
+		}
+		struct pollfd pollfd = { .fd = fd, .events = events };
+		int	      n	     = poll(&pollfd, 1, (int)(deadline - now));
+		if (n > 0) {
+			if (pollfd.revents & POLLNVAL) {
+				errno = EBADF;
+				return false;
+			}
+			return true; /* Let I/O report EOF or the socket error.
+				      */
+		}
+		if (n < 0 && errno != EINTR)
+			return false;
+	}
+}
+
+static bool
+send_bytes(int fd, const char *buf, size_t len, int64_t deadline)
+{
+	while (len) {
+		if (!wait_ready(fd, POLLOUT, deadline))
+			return false;
+		int flags = MSG_DONTWAIT;
+#ifdef MSG_NOSIGNAL
+		flags |= MSG_NOSIGNAL;
+#endif
+		ssize_t n = send(fd, buf, len, flags);
+		if (n < 0) {
+			if (errno == EINTR || errno == EAGAIN ||
+			    errno == EWOULDBLOCK)
+				continue;
+			return false;
+		}
+		if (n == 0) {
+			errno = EPIPE;
+			return false;
+		}
+		buf += n;
+		len -= (size_t)n;
+	}
+	return true;
+}
+
+static bool
+send_identity(int fd, const char *prog, int64_t deadline)
 {
 	if (prog == NULL || *prog == '\0' ||
-	    strlen(prog) > COW_MODULE_CLIENT_NAME_MAX) {
+	    strlen(prog) > COW_MODULE_CLIENT_NAME_MAX ||
+	    strpbrk(prog, "\r\n")) {
 		errno = EINVAL;
-		return (false);
+		return false;
 	}
-
 	char hello[sizeof(COW_MODULE_HELLO) + COW_MODULE_CLIENT_NAME_MAX + 1];
-	int len = snprintf(hello, sizeof(hello), "%s%s\n", COW_MODULE_HELLO,
-	    prog);
-	if (len < 0 || (size_t)len >= sizeof(hello)) {
-		errno = EINVAL;
-		return (false);
-	}
-
-	size_t offset = 0;
-	while (offset < (size_t)len) {
-		ssize_t n = write(fd, hello + offset, (size_t)len - offset);
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-			return (false);
-		}
-		if (n == 0)
-			return (false);
-		offset += (size_t)n;
-	}
-	return (true);
+	int  len = snprintf(hello, sizeof(hello), "%s%s\n", COW_MODULE_HELLO,
+	     prog);
+	return len > 0 && (size_t)len < sizeof(hello) &&
+	    send_bytes(fd, hello, (size_t)len, deadline);
 }
 
 bool
@@ -89,7 +140,8 @@ cow_module_status_path(char *buf, size_t bufsz, const char *prog)
 }
 
 static int
-connect_path(const char *prog, const char *path, bool quiet_connect)
+connect_path(const char *prog, const char *path, bool quiet_connect,
+    int64_t deadline)
 {
 	int fd = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (fd < 0) {
@@ -105,27 +157,49 @@ connect_path(const char *prog, const char *path, bool quiet_connect)
 	}
 	strncpy(addr.sun_path, path, sizeof(addr.sun_path) - 1);
 
+	int flags = fcntl(fd, F_GETFL);
+	if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0 ||
+	    fcntl(fd, F_SETFD, FD_CLOEXEC) < 0)
+		goto fail;
+#ifdef SO_NOSIGPIPE
+	int one = 1;
+	if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one)) < 0)
+		goto fail;
+#endif
 	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-		if (!quiet_connect) {
-			fprintf(stderr, "%s: cannot connect to %s: %s\n", prog,
-			    path, strerror(errno));
+		/* Unix sockets can return EAGAIN for a full listen queue. Do
+		 * not retry an operation whose connection state is uncertain.
+		 */
+		if (errno != EINPROGRESS || !wait_ready(fd, POLLOUT, deadline))
+			goto fail;
+		int	  error = 0;
+		socklen_t size	= sizeof(error);
+		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &size) < 0)
+			goto fail;
+		if (error) {
+			errno = error;
+			goto fail;
 		}
-		close(fd);
-		return -1;
 	}
-	if (!send_identity(fd, prog)) {
-		fprintf(stderr, "%s: cannot identify client: %s\n", prog,
-		    strerror(errno));
-		close(fd);
-		return (-1);
-	}
+	if (!send_identity(fd, prog, deadline) || fcntl(fd, F_SETFL, flags) < 0)
+		goto fail;
 	return fd;
+fail: {
+	int error = errno;
+	if (!quiet_connect)
+		fprintf(stderr, "%s: cannot connect to %s: %s\n", prog, path,
+		    strerror(error));
+	close(fd);
+	errno = error;
+	return -1;
+}
 }
 
 int
 cow_module_connect_path(const char *prog, const char *path)
 {
-	return connect_path(prog, path, false);
+	return connect_path(prog, path, false,
+	    now_ms() + COW_MODULE_TIMEOUT_MS);
 }
 
 int
@@ -145,7 +219,7 @@ cow_module_cmd_connect_quiet(const char *prog)
 
 	if (!cow_module_cmd_path(path, sizeof(path), prog))
 		return -1;
-	return connect_path(prog, path, true);
+	return connect_path(prog, path, true, now_ms() + COW_MODULE_TIMEOUT_MS);
 }
 
 int
@@ -155,7 +229,7 @@ cow_module_status_connect_quiet(const char *prog)
 
 	if (!cow_module_status_path(path, sizeof(path), prog))
 		return -1;
-	return connect_path(prog, path, true);
+	return connect_path(prog, path, true, now_ms() + COW_MODULE_TIMEOUT_MS);
 }
 
 int
@@ -169,7 +243,8 @@ cow_module_status_connect(const char *prog, int retries, unsigned int delay)
 		retries = 1;
 
 	for (int i = 0; i < retries; i++) {
-		int fd = connect_path(prog, path, true);
+		int fd = connect_path(prog, path, true,
+		    now_ms() + COW_MODULE_TIMEOUT_MS);
 		if (fd >= 0)
 			return fd;
 		if (i + 1 < retries)
@@ -180,100 +255,117 @@ cow_module_status_connect(const char *prog, int retries, unsigned int delay)
 	return -1;
 }
 
+static bool
+send_command(int fd, const char *cmd, bool append_newline, int64_t deadline)
+{
+	return send_bytes(fd, cmd, strlen(cmd), deadline) &&
+	    (!append_newline || send_bytes(fd, "\n", 1, deadline));
+}
+
 bool
 cow_module_cmd_send(int fd, const char *cmd, bool append_newline)
 {
-	size_t len = strlen(cmd);
+	return send_command(fd, cmd, append_newline,
+	    now_ms() + COW_MODULE_TIMEOUT_MS);
+}
 
-	while (len > 0) {
-		ssize_t n = write(fd, cmd, len);
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-			return false;
-		}
-		if (n == 0)
-			return false;
-		cmd += n;
-		len -= (size_t)n;
-	}
-	if (!append_newline)
-		return true;
+static char *
+read_response(int fd, size_t initial_cap, bool stop_at_newline,
+    int64_t deadline)
+{
+	size_t cap = initial_cap ? initial_cap : COW_MODULE_ACK_BUFFER_SIZE;
+	if (cap < 2)
+		cap = 2;
+	if (cap > COW_MODULE_RESPONSE_MAX + 1)
+		cap = COW_MODULE_RESPONSE_MAX + 1;
+	size_t len = 0;
+	char  *buf = malloc(cap);
+	if (!buf)
+		return NULL;
 	for (;;) {
-		ssize_t n = write(fd, "\n", 1);
-		if (n == 1)
-			return true;
-		if (n < 0 && errno == EINTR)
-			continue;
-		return false;
+		if (len + 1 == cap) {
+			if (cap == COW_MODULE_RESPONSE_MAX + 1) {
+				errno = EMSGSIZE;
+				goto fail;
+			}
+			size_t next = cap * 2;
+			if (next > COW_MODULE_RESPONSE_MAX + 1)
+				next = COW_MODULE_RESPONSE_MAX + 1;
+			char *grown = realloc(buf, next);
+			if (!grown)
+				goto fail;
+			buf = grown;
+			cap = next;
+		}
+		if (!wait_ready(fd, POLLIN, deadline))
+			goto fail;
+		ssize_t n = recv(fd, buf + len, cap - len - 1, MSG_DONTWAIT);
+		if (n < 0) {
+			if (errno == EINTR || errno == EAGAIN ||
+			    errno == EWOULDBLOCK)
+				continue;
+			goto fail;
+		}
+		if (n == 0) {
+			if (len && !stop_at_newline)
+				break;
+			errno = EPROTO;
+			goto fail;
+		}
+		char *newline = memchr(buf + len, '\n', (size_t)n);
+		len += (size_t)n;
+		if (stop_at_newline && newline) {
+			len = (size_t)(newline - buf) + 1;
+			break;
+		}
 	}
+	buf[len] = '\0';
+	return buf;
+fail: {
+	int error = errno;
+	free(buf);
+	errno = error;
+	return NULL;
+}
 }
 
 char *
 cow_module_read_response(int fd, size_t initial_cap, bool stop_at_newline)
 {
-	size_t cap = initial_cap != 0 ? initial_cap : COW_MODULE_ACK_BUFFER_SIZE;
-	size_t len = 0;
-	char  *buf = malloc(cap);
-
-	if (buf == NULL)
-		return NULL;
-
-	for (;;) {
-		if (len + 1 >= cap) {
-			size_t ncap = cap * 2;
-			char  *nbuf = realloc(buf, ncap);
-			if (nbuf == NULL) {
-				free(buf);
-				return NULL;
-			}
-			buf = nbuf;
-			cap = ncap;
-		}
-
-		ssize_t n = read(fd, buf + len, cap - len - 1);
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-			free(buf);
-			return NULL;
-		}
-		if (n == 0)
-			break;
-		len += (size_t)n;
-		if (stop_at_newline && memchr(buf, '\n', len) != NULL)
-			break;
-	}
-	buf[len] = '\0';
-	return buf;
+	return read_response(fd, initial_cap, stop_at_newline,
+	    now_ms() + COW_MODULE_TIMEOUT_MS);
 }
 
 char *
 cow_module_cmd_request(const char *prog, const char *cmd, bool append_newline)
 {
-	int fd = cow_module_cmd_connect(prog);
-
+	char path[COW_MODULE_SOCKET_PATH_MAX];
+	if (!cow_module_cmd_path(path, sizeof(path), prog))
+		return NULL;
+	int64_t deadline = now_ms() + COW_MODULE_TIMEOUT_MS;
+	int	fd	 = connect_path(prog, path, false, deadline);
 	if (fd < 0)
 		return NULL;
-	if (!cow_module_cmd_send(fd, cmd, append_newline)) {
-		fprintf(stderr, "%s: write: %s\n", prog, strerror(errno));
-		close(fd);
-		return NULL;
-	}
-
-	char *resp = cow_module_read_response(fd, COW_MODULE_RESPONSE_INITIAL,
-	    true);
+	char *response = NULL;
+	if (send_command(fd, cmd, append_newline, deadline))
+		response = read_response(fd, COW_MODULE_RESPONSE_INITIAL, true,
+		    deadline);
+	int error = errno;
 	close(fd);
-	return resp;
+	errno = error;
+	return response;
 }
 
 bool
 cow_module_cmd_execute(const char *prog, const char *cmd, bool append_newline)
 {
 	char *response = cow_module_cmd_request(prog, cmd, append_newline);
-
-	if (response == NULL)
+	if (!response)
 		return false;
+	cJSON *root = cJSON_ParseWithOpts(response, NULL, true);
+	bool   ok   = cJSON_IsObject(root) &&
+	    cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "ok"));
+	cJSON_Delete(root);
 	free(response);
-	return true;
+	return ok;
 }

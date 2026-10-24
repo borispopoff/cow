@@ -44,18 +44,6 @@ cow_json_get_int(const cJSON *obj, const char *key, long long *out)
 	return true;
 }
 
-bool
-cow_json_get_double(const cJSON *obj, const char *key, double *out)
-{
-	if (obj == NULL || key == NULL || out == NULL)
-		return false;
-	cJSON *v = cJSON_GetObjectItem((cJSON *)obj, key);
-	if (!cJSON_IsNumber(v))
-		return false;
-	*out = v->valuedouble;
-	return true;
-}
-
 int
 cow_json_int(const cJSON *obj, const char *key, int fallback)
 {
@@ -138,4 +126,19 @@ cow_json_copy_string(const cJSON *obj, const char *key, char *dst,
 	memcpy(dst, value, len);
 	dst[len] = '\0';
 	return true;
+}
+
+/* Missing/null optional strings decode as empty. Never truncate identifiers. */
+bool
+cow_json_copy_string_exact(const cJSON *obj, const char *key, char *dst, size_t size)
+{
+ const cJSON *value = cJSON_GetObjectItemCaseSensitive(obj, key);
+ if (!dst || size == 0) return false;
+ if (!value || cJSON_IsNull(value)) {
+  dst[0] = '\0';
+  return true;
+ }
+ if (!cJSON_IsString(value) || strlen(value->valuestring) >= size) return false;
+ memcpy(dst, value->valuestring, strlen(value->valuestring) + 1);
+ return true;
 }

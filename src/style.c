@@ -76,12 +76,6 @@ styles_lazy_init(void)
 }
 
 void
-cow_style_init(void)
-{
-	styles_lazy_init();
-}
-
-void
 cow_style_destroy(struct cow_style *style)
 {
 	if (style == NULL)
