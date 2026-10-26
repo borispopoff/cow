@@ -166,10 +166,7 @@ main(void)
 	cow_wm.manager = NULL;
 	cow_menu_destroy(menu);
 	wl_list_remove(&out.wm_link);
-	if (g_font_desc != NULL)
-		pango_font_description_free(g_font_desc);
-	xfree(g_font_name);
-	xfree(g_default_style.icon_path);
-	xfree(g_default_style.font);
+	menu_render_fini();
+	menu_model_fini();
 	return 0;
 }

@@ -41,6 +41,7 @@
 #include "cow/keybinding.h"
 #include "cow/memory.h"
 #include "cow/menu.h"
+#include "menu_internal.h"
 #include "cow/output.h"
 #include "cow/pointer_op.h"
 #include "cow/seat.h"
@@ -51,121 +52,8 @@
 
 #include "river-window-management-v1-client-protocol.h"
 
-#define MENU_ARROW_GUTTER 14
-#define MENU_CHECK_GUTTER 16
-#define MENU_CHECK_SIZE 9
-
 static uint64_t g_style_generation;
 
-void
-cow_menu_style_default(struct cow_menu_style *s)
-{
-	if (s == NULL)
-		return;
-	cow_colour_convert(s->bg, 0xbebebe);
-	s->fg[0]	= 0.00f;
-	s->fg[1]	= 0.00f;
-	s->fg[2]	= 0.00f;
-	s->fg[3]	= 1.0f;
-	cow_colour_convert(s->title_bg, 0xbebebe);
-	s->title_fg[0] = 0.00f;
-	s->title_fg[1] = 0.00f;
-	s->title_fg[2] = 0.00f;
-	s->title_fg[3] = 1.0f;
-	s->separator[0] = 0.40f;
-	s->separator[1] = 0.40f;
-	s->separator[2] = 0.40f;
-	s->separator[3] = 1.0f;
-	s->disabled[0] = 0.40f;
-	s->disabled[1] = 0.40f;
-	s->disabled[2] = 0.40f;
-	s->disabled[3] = 1.0f;
-	cow_colour_convert(s->border, 0x000000);
-	s->bg_gradient.mode	       = COW_GRADIENT_NONE;
-	s->title_bg_gradient.mode      = COW_GRADIENT_NONE;
-	s->border_width		       = 0;
-	s->border_relief	       = COW_MENU_RELIEF_FLAT;
-	s->padding_x		       = 6;
-	s->padding_y		       = 2;
-	s->icon_size		       = 16;
-	s->icon_gap		       = 4;
-	s->font			       = NULL;
-	s->side_width		       = 24;
-	memset(s->side_colour, 0, sizeof(s->side_colour));
-	s->side_image		       = NULL;
-	const char *xdg = getenv("XDG_CONFIG_HOME");
-	const char *home = getenv("HOME");
-	if (xdg != NULL && xdg[0] != '\0')
-		xasprintf(&s->icon_path, "%s/cow/icons", xdg);
-	else if (home != NULL && home[0] != '\0')
-		xasprintf(&s->icon_path, "%s/.config/cow/icons", home);
-	else
-		s->icon_path = xstrdup("icons");
-	s->title_underlines	       = 2;
-	s->automatic_hotkeys	       = true;
-	s->selection_relief	       = COW_MENU_SELECTION_RELIEF_RAISED;
-}
-
-static struct cow_menu_style g_default_style;
-static bool		     g_default_style_inited;
-
-static const struct cow_menu_style *
-global_style(void)
-{
-	if (cow_config != NULL)
-		return (&cow_config->menu_style);
-	if (!g_default_style_inited) {
-		cow_menu_style_default(&g_default_style);
-		g_default_style_inited = true;
-	}
-	return (&g_default_style);
-}
-
-void
-cow_menu_style_resolve(const struct cow_menu *menu, struct cow_menu_style *out)
-{
-	if (out == NULL)
-		return;
-	*out = *global_style();
-	if (menu == NULL)
-		return;
-	uint32_t fields = menu->style_overrides;
-#define APPLY(field, member)                                                   \
-	do {                                                                     \
-		if ((fields & (field)) != 0)                                      \
-			memcpy(&out->member, &menu->style.member,                    \
-			    sizeof(out->member));                                    \
-	} while (0)
-	APPLY(COW_MENU_STYLE_BG, bg);
-	APPLY(COW_MENU_STYLE_FG, fg);
-	APPLY(COW_MENU_STYLE_TITLE_BG, title_bg);
-	APPLY(COW_MENU_STYLE_TITLE_FG, title_fg);
-	APPLY(COW_MENU_STYLE_SEPARATOR, separator);
-	APPLY(COW_MENU_STYLE_DISABLED, disabled);
-	APPLY(COW_MENU_STYLE_BORDER_COLOUR, border);
-	APPLY(COW_MENU_STYLE_BG_GRADIENT, bg_gradient);
-	APPLY(COW_MENU_STYLE_TITLE_BG_GRADIENT, title_bg_gradient);
-	APPLY(COW_MENU_STYLE_BORDER_WIDTH, border_width);
-	APPLY(COW_MENU_STYLE_BORDER_RELIEF, border_relief);
-	APPLY(COW_MENU_STYLE_PADDING_X, padding_x);
-	APPLY(COW_MENU_STYLE_PADDING_Y, padding_y);
-	APPLY(COW_MENU_STYLE_ICON_SIZE, icon_size);
-	APPLY(COW_MENU_STYLE_ICON_GAP, icon_gap);
-	APPLY(COW_MENU_STYLE_ICON_PATH, icon_path);
-	APPLY(COW_MENU_STYLE_SIDE_WIDTH, side_width);
-	APPLY(COW_MENU_STYLE_SIDE_COLOUR, side_colour);
-	APPLY(COW_MENU_STYLE_SIDE_IMAGE, side_image);
-	APPLY(COW_MENU_STYLE_FONT, font);
-	APPLY(COW_MENU_STYLE_TITLE_UNDERLINES, title_underlines);
-	APPLY(COW_MENU_STYLE_AUTOMATIC_HOTKEYS, automatic_hotkeys);
-	APPLY(COW_MENU_STYLE_SELECTION_RELIEF, selection_relief);
-#undef APPLY
-}
-
-static bool label_contains_folded(const char *, const char *);
-
-static PangoFontDescription *g_font_desc;
-static char		    *g_font_name;
 static struct wl_keyboard   *g_menu_keyboard;
 static struct xkb_keymap    *g_menu_keymap;
 static struct xkb_state     *g_menu_xkb_state;
@@ -396,26 +284,6 @@ menu_keyboard_destroy(void)
 	g_menu_focus_requested = false;
 }
 
-static PangoFontDescription *
-menu_font(const struct cow_menu_style *style)
-{
-	const char *name = style != NULL && style->font != NULL ? style->font :
-	    (cow_config != NULL && cow_config->font_name != NULL) ?
-	    cow_config->font_name : "Sans 11";
-
-	if (g_font_desc != NULL && g_font_name != NULL &&
-	    strcmp(g_font_name, name) == 0)
-		return (g_font_desc);
-	if (g_font_desc != NULL)
-		pango_font_description_free(g_font_desc);
-	xstrset(&g_font_name, name);
-	g_font_desc	 = pango_font_description_from_string(name);
-	/* If the font name had no explicit size, force 11pt. */
-	if (pango_font_description_get_size(g_font_desc) == 0)
-		pango_font_description_set_size(g_font_desc, 11 * PANGO_SCALE);
-	return (g_font_desc);
-}
-
 /* Submenu hover dwell, in milliseconds. */
 #define MENU_POPUP_DELAY_MS 200
 
@@ -471,94 +339,6 @@ cow_menu_next_repeat_ms(void)
 	long due = g_menu_last_fire_ms + menu_repeat_wait_ms();
 	long delta = due - mono_ms();
 	return (delta <= 0 ? 0 : (int)delta);
-}
-
-static uint32_t
-px(const float c[4])
-{
-	return (cow_colour_to_pixel(c));
-}
-
-static unsigned int
-pixel_brightness(uint32_t colour)
-{
-	return (2 * ((colour >> 16) & 0xff) +
-	    3 * ((colour >> 8) & 0xff) + (colour & 0xff));
-}
-
-static void
-menu_relief_colours(const float base[4], uint32_t *highlight, uint32_t *shadow)
-{
-	struct cow_colour_triple t;
-
-	cow_colour_make_triple(&t, base);
-	/*
-	 * The Motif colour algorithm favours contrast for extreme colours: its
-	 * "light" shade of a pale colour can be darker than the base, and its
-	 * "dark" shade of a dark colour can be lighter.  That is useful in some
-	 * contexts but makes a raised menu item look flat or sunken.  Preserve
-	 * the traditional shades when they point in the expected direction and
-	 * otherwise blend the offending edge towards white or black.
-	 */
-	unsigned int base_brightness = pixel_brightness(t.base);
-	if (pixel_brightness(t.lt) <= base_brightness) {
-		float lt[4] = {
-		    base[0] + (1.0f - base[0]) * 0.5f,
-		    base[1] + (1.0f - base[1]) * 0.5f,
-		    base[2] + (1.0f - base[2]) * 0.5f,
-		    base[3],
-		};
-		t.lt = cow_colour_to_pixel(lt);
-	}
-	if (pixel_brightness(t.dk) >= base_brightness) {
-		float dk[4] = {
-		    base[0] * 0.5f,
-		    base[1] * 0.5f,
-		    base[2] * 0.5f,
-		    base[3],
-		};
-		t.dk = cow_colour_to_pixel(dk);
-	}
-	if (highlight != NULL)
-		*highlight = t.lt;
-	if (shadow != NULL)
-		*shadow = t.dk;
-}
-
-static void
-draw_menu_border(struct cow_pixbuf *p, const struct cow_menu_style *style,
-    uint32_t border_px)
-{
-	int bw = style->border_width;
-
-	if (bw <= 0)
-		return;
-	if (style->border_relief == COW_MENU_RELIEF_FLAT) {
-		cow_draw_fill_rect(p, 0, 0, p->width, bw, border_px);
-		cow_draw_fill_rect(p, 0, p->height - bw, p->width, bw,
-		    border_px);
-		cow_draw_fill_rect(p, 0, bw, bw, p->height - bw * 2,
-		    border_px);
-		cow_draw_fill_rect(p, p->width - bw, bw, bw,
-		    p->height - bw * 2, border_px);
-		return;
-	}
-
-	uint32_t highlight, shadow;
-	menu_relief_colours(style->border, &highlight, &shadow);
-	uint32_t ul = style->border_relief == COW_MENU_RELIEF_SUNKEN ?
-	    shadow : highlight;
-	uint32_t br = style->border_relief == COW_MENU_RELIEF_SUNKEN ?
-	    highlight : shadow;
-	for (int r = 0; r < bw && r < p->width / 2 && r < p->height / 2;
-	    r++) {
-		cow_draw_hline(p, r + 1, p->width - 1 - r, r, ul);
-		cow_draw_vline(p, r, r, p->height - 1 - r, ul);
-		cow_draw_hline(p, r, p->width - 2 - r,
-		    p->height - 1 - r, br);
-		cow_draw_vline(p, p->width - 1 - r, r + 1,
-		    p->height - 1 - r, br);
-	}
 }
 
 /* Extra state keyed by popup pointer. */
@@ -635,248 +415,8 @@ menu_pointer_baseline_reset(void)
 	    &g_menu_pointer_y);
 }
 
-static int
-hotkey_fold(int ch)
-{
-	return (tolower((unsigned char)ch));
-}
-
-static bool
-hotkey_usable(int ch)
-{
-	return (isalnum((unsigned char)ch) != 0);
-}
-
-static int
-label_explicit_hotkey(const char *label)
-{
-	if (label == NULL)
-		return (-1);
-	for (const char *p = label; *p != '\0'; p++) {
-		if (*p != '&' || p[1] == '\0')
-			continue;
-		p++;
-		if (*p == '&')
-			continue;
-		return (hotkey_fold((unsigned char)*p));
-	}
-	return (-1);
-}
-
-static bool
-menu_item_can_have_hotkey(const struct cow_menu_item *it)
-{
-	return (it != NULL && it->type == COW_MENU_ITEM_NORMAL &&
-	    it->label != NULL);
-}
-
-static int
-menu_auto_hotkey_for(const struct cow_menu *menu,
-    const struct cow_menu_item *target)
-{
-	struct cow_menu_style style;
-	cow_menu_style_resolve(menu, &style);
-	if (menu == NULL || target == NULL || !style.automatic_hotkeys)
-		return (-1);
-	int explicit_key = label_explicit_hotkey(target->label);
-	if (explicit_key >= 0)
-		return (explicit_key);
-	if (menu->typeahead)
-		return (-1);
-
-	bool used[256] = { false };
-	struct cow_menu_item *it;
-	wl_list_for_each(it, &menu->items, link)
-	{
-		if (!menu_item_can_have_hotkey(it))
-			continue;
-		int key = label_explicit_hotkey(it->label);
-		if (key >= 0)
-			used[(unsigned char)key] = true;
-	}
-
-	wl_list_for_each(it, &menu->items, link)
-	{
-		if (!menu_item_can_have_hotkey(it))
-			continue;
-		int key = label_explicit_hotkey(it->label);
-		if (key < 0) {
-			for (const char *p = it->label; *p != '\0'; p++) {
-				if (*p == '&' && p[1] == '&') {
-					p++;
-					continue;
-				}
-				int c = hotkey_fold((unsigned char)*p);
-				if (!hotkey_usable(c) || used[(unsigned char)c])
-					continue;
-				key = c;
-				used[(unsigned char)c] = true;
-				break;
-			}
-		}
-		if (it == target)
-			return (key);
-	}
-	return (-1);
-}
-
-static void
-menu_label_resolve(const struct cow_menu *menu, const struct cow_menu_item *it,
-    char *out, size_t outlen, int *underline_out)
-{
-	if (outlen == 0)
-		return;
-	out[0] = '\0';
-	if (underline_out != NULL)
-		*underline_out = -1;
-	if (it == NULL || it->label == NULL)
-		return;
-	if (menu->literal_labels) {
-		strlcpy(out, it->label, outlen);
-		return;
-	}
-
-	int explicit_key = label_explicit_hotkey(it->label);
-	int auto_key = explicit_key >= 0 ? explicit_key :
-	    menu_auto_hotkey_for(menu, it);
-	bool used_explicit = false;
-	bool used_auto = false;
-	size_t bi = 0;
-
-	for (const char *p = it->label; *p != '\0' && bi + 1 < outlen; p++) {
-		if (*p == '&' && p[1] != '\0') {
-			p++;
-			if (*p != '&' && !used_explicit) {
-				if (underline_out != NULL)
-					*underline_out = (int)bi;
-				used_explicit = true;
-			}
-		}
-		int c = (unsigned char)*p;
-		if (explicit_key < 0 && auto_key >= 0 && !used_auto &&
-		    hotkey_fold(c) == auto_key) {
-			if (underline_out != NULL)
-				*underline_out = (int)bi;
-			used_auto = true;
-		}
-		out[bi++] = (char)c;
-	}
-	out[bi] = '\0';
-}
-
-struct cow_menu *
-cow_menu_find(const char *name)
-{
-	if (name == NULL)
-		return (NULL);
-	struct cow_menu *m;
-	wl_list_for_each(m, &cow_wm.menus, link)
-	{
-		if (m->name != NULL && strcmp(m->name, name) == 0)
-			return (m);
-	}
-	return (NULL);
-}
-
-struct cow_menu *
-cow_menu_create(const char *name)
-{
-	if (name == NULL || name[0] == '\0')
-		return (NULL);
-	if (cow_menu_find(name) != NULL)
-		return (NULL);
-	struct cow_menu *m = xcalloc(1, sizeof(*m));
-	m->name		   = xstrdup(name);
-	wl_list_init(&m->items);
-	wl_list_insert(cow_wm.menus.prev, &m->link);
-	return (m);
-}
-
-struct cow_menu *
-cow_menu_generated_begin(const char *name, const char *title, bool numbered,
-    bool typeahead)
-{
-	struct cow_menu *old = cow_menu_find(name);
-	if (old != NULL)
-		cow_menu_destroy(old);
-	struct cow_menu *menu = cow_menu_create(name);
-	if (menu == NULL)
-		return (NULL);
-	if (numbered)
-		cow_menu_enable_numbered_selection(menu);
-	if (typeahead)
-		cow_menu_enable_typeahead(menu);
-	cow_menu_item_add(menu, COW_MENU_ITEM_TITLE, title, NULL, false, false,
-	    NULL);
-	return (menu);
-}
-
-static void
-menu_item_free(struct cow_menu_item *it)
-{
-	xfree(it->label);
-	xfree(it->action);
-	xfree(it->icon);
-	xfree(it->icon_pixels);
-	xfree(it);
-}
-
-static void close_popups_of(const struct cow_menu *);
-
-void
-cow_menu_clear(struct cow_menu *menu)
-{
-	if (menu == NULL)
-		return;
-	close_popups_of(menu);
-	menu->inherited = false;
-	struct cow_menu_item *it, *tmp;
-	wl_list_for_each_safe(it, tmp, &menu->items, link)
-	{
-		wl_list_remove(&it->link);
-		menu_item_free(it);
-	}
-}
-
 /* Forward decl. */
 static void popup_destroy(struct cow_menu_popup *p);
-
-static void
-close_popups_of(const struct cow_menu *def)
-{
-	if (cow_wm.open_menus.next == NULL)
-		return;
-	/* Closing a parent also removes its continuation children. Restart the
-	 * traversal rather than retaining a pointer to one of those children.
-	 */
-	for (;;) {
-		struct cow_menu_popup *p, *match = NULL;
-		wl_list_for_each(p, &cow_wm.open_menus, link) {
-			if (p->def == def) {
-				match = p;
-				break;
-			}
-		}
-		if (match == NULL)
-			break;
-		cow_menu_popup_close(match);
-	}
-}
-
-void
-cow_menu_destroy(struct cow_menu *menu)
-{
-	if (menu == NULL)
-		return;
-	cow_menu_clear_toggle();
-	cow_menu_clear(menu);
-	wl_list_remove(&menu->link);
-	xfree(menu->name);
-	xfree(menu->style.icon_path);
-	xfree(menu->style.side_image);
-	xfree(menu->style.font);
-	xfree(menu);
-}
 
 void
 cow_menu_destroy_all(void)
@@ -901,70 +441,8 @@ cow_menu_destroy_all(void)
 	g_deferred_action = NULL;
 	g_deferred_context_id = NULL;
 	g_deferred_action_ready = false;
-	if (g_font_desc != NULL) {
-		pango_font_description_free(g_font_desc);
-		g_font_desc = NULL;
-	}
-	xfree(g_font_name);
-	g_font_name = NULL;
-}
-
-struct cow_menu_item *
-cow_menu_item_add(struct cow_menu *menu, enum cow_menu_item_type type,
-    const char *label, const char *action, bool is_popup,
-    bool popup_pick_context, const char *icon)
-{
-	if (menu == NULL)
-		return (NULL);
-	struct cow_menu_item *it = xcalloc(1, sizeof(*it));
-	it->type		 = type;
-	it->label		 = (label != NULL) ? xstrdup(label) : NULL;
-	it->action		 = (action != NULL) ? xstrdup(action) : NULL;
-	it->icon		 = (icon != NULL) ? xstrdup(icon) : NULL;
-	it->is_popup		 = is_popup;
-	it->popup_pick_context	 = popup_pick_context;
-	wl_list_insert(menu->items.prev, &it->link);
-	return (it);
-}
-
-void
-cow_menu_enable_numbered_selection(struct cow_menu *menu)
-{
-	if (menu == NULL)
-		return;
-	menu->numbered = true;
-}
-
-void
-cow_menu_enable_typeahead(struct cow_menu *menu)
-{
-	if (menu == NULL)
-		return;
-	menu->typeahead = true;
-	menu->typeahead_query[0] = '\0';
-}
-
-void
-cow_menu_enable_multi_select(struct cow_menu *menu)
-{
-	if (menu != NULL)
-		menu->multi_select = true;
-}
-
-static int
-item_row_height(const struct cow_menu_item *it, int text_h,
-    const struct cow_menu_style *st)
-{
-	switch (it->type) {
-	case COW_MENU_ITEM_SEPARATOR:
-		return (2);
-	case COW_MENU_ITEM_TITLE:
-	case COW_MENU_ITEM_ACCEPT:
-	case COW_MENU_ITEM_NORMAL:
-	case COW_MENU_ITEM_DISABLED:
-	default:
-		return (text_h + st->padding_y * 2);
-	}
+	menu_render_fini();
+	menu_model_fini();
 }
 
 static bool
@@ -972,23 +450,6 @@ item_selectable(const struct cow_menu_item *it)
 {
 	return (it != NULL && (it->type == COW_MENU_ITEM_NORMAL ||
 	    it->type == COW_MENU_ITEM_ACCEPT));
-}
-
-static bool
-menu_item_visible(const struct cow_menu *menu, const struct cow_menu_item *it)
-{
-	if (menu != NULL && it != NULL) {
-		bool searching = menu->typeahead && menu->typeahead_query[0];
-		if ((it->search_only && !searching) ||
-		    (it->browse_only && searching))
-			return false;
-	}
-	if (menu == NULL || it == NULL || !menu->typeahead ||
-	    menu->typeahead_query[0] == '\0')
-		return (true);
-	if (it->type != COW_MENU_ITEM_NORMAL)
-		return (true);
-	return (label_contains_folded(it->label, menu->typeahead_query));
 }
 
 static int
@@ -1031,22 +492,6 @@ text_extents(const struct cow_menu *menu, const struct cow_menu_item *it,
 	cairo_surface_destroy(surf);
 	*w_out = w;
 	*h_out = h;
-}
-
-static int
-menu_icon_gutter(const struct cow_menu *menu, const struct cow_menu_style *style)
-{
-	if (menu == NULL || style == NULL || style->icon_size <= 0)
-		return (0);
-
-	struct cow_menu_item *it;
-	wl_list_for_each(it, &menu->items, link)
-	{
-		if (menu_item_visible(menu, it) &&
-		    (it->type == COW_MENU_ITEM_NORMAL || it->type == COW_MENU_ITEM_DISABLED) && it->icon != NULL)
-			return (style->icon_size + style->icon_gap);
-	}
-	return (0);
 }
 
 static struct cow_output *popup_output_for(const struct cow_menu_popup *,
@@ -1120,7 +565,7 @@ popup_layout(struct cow_menu_popup *p)
 			continue;
 		p->rows[p->row_count++] =
 		    (struct cow_menu_row){ it, source_index };
-		height += item_row_height(it, content_h, st);
+		height += menu_row_height(it, content_h, st);
 	}
 
 	/* Keep at least one real row so even unusually small outputs progress.
@@ -1129,7 +574,7 @@ popup_layout(struct cow_menu_popup *p)
 	if (!p->passive && height > limit && p->row_count > 1) {
 		while (p->row_count > 1 && height + row_h > limit) {
 			struct cow_menu_row *row = &p->rows[--p->row_count];
-			height -= item_row_height(row->item, content_h, st);
+			height -= menu_row_height(row->item, content_h, st);
 			p->next_item = row->source_index;
 		}
 		p->more = (struct cow_menu_item){
@@ -1247,357 +692,6 @@ popup_fit_to_output(struct cow_menu_popup *popup, int *x, int *y,
  * keyboard hot-key: the `&` is stripped and the marked character is
  * rendered underlined.
  */
-static void
-render_text(cairo_surface_t *cs, int x, int y, int w, int h, const char *text,
-    int underline, const float fg[4], const struct cow_menu_style *style,
-    bool bold, int align)
-{
-	if (text == NULL || text[0] == '\0')
-		return;
-	cairo_t *cr = cairo_create(cs);
-	cairo_rectangle(cr, x, y, w, h);
-	cairo_clip(cr);
-	cairo_set_source_rgba(cr, fg[0], fg[1], fg[2], fg[3]);
-	PangoLayout	     *lay = pango_cairo_create_layout(cr);
-	PangoFontDescription *fd =
-	    pango_font_description_copy(menu_font(style));
-	if (bold)
-		pango_font_description_set_weight(fd, PANGO_WEIGHT_BOLD);
-	pango_layout_set_font_description(lay, fd);
-	pango_font_description_free(fd);
-
-	if (underline >= 0) {
-		char	    buf[512];
-		size_t	    bi		= 0;
-		const char *src		= text;
-		int	    idx		= 0;
-		while (*src != '\0' && bi + 16 < sizeof(buf)) {
-			if (idx == underline) {
-				if (*src == '<') {
-					bi += snprintf(buf + bi, sizeof(buf) - bi,
-					    "<u>&lt;</u>");
-				} else if (*src == '>') {
-					bi += snprintf(buf + bi, sizeof(buf) - bi,
-					    "<u>&gt;</u>");
-				} else if (*src == '&') {
-					bi += snprintf(buf + bi, sizeof(buf) - bi,
-					    "<u>&amp;</u>");
-				} else {
-					bi += snprintf(buf + bi, sizeof(buf) - bi,
-					    "<u>%c</u>", (unsigned char)*src);
-				}
-				src++;
-				idx++;
-				continue;
-			}
-			if (*src == '<') {
-				bi += snprintf(buf + bi, sizeof(buf) - bi,
-				    "&lt;");
-			} else if (*src == '>') {
-				bi += snprintf(buf + bi, sizeof(buf) - bi,
-				    "&gt;");
-			} else if (*src == '&') {
-				bi += snprintf(buf + bi, sizeof(buf) - bi,
-				    "&amp;");
-			} else {
-				buf[bi++] = *src;
-			}
-			src++;
-			idx++;
-		}
-		buf[bi] = '\0';
-		pango_layout_set_markup(lay, buf, -1);
-	} else {
-		pango_layout_set_text(lay, text, -1);
-	}
-
-	int tw, th;
-	pango_layout_get_pixel_size(lay, &tw, &th);
-	int tx = x;
-	if (align == 1)
-		tx = x + (w - tw) / 2;
-	int ty = y + (h - th) / 2;
-	cairo_move_to(cr, tx, ty);
-	pango_cairo_show_layout(cr, lay);
-	g_object_unref(lay);
-	cairo_destroy(cr);
-}
-
-static void
-fill_style_rect(struct cow_pixbuf *buf, int x, int y, int w, int h,
-    const float colour[4], const struct cow_gradient *gradient)
-{
-	cow_draw_fill_rect(buf, x, y, w, h, px(colour));
-	if (gradient != NULL && gradient->mode != COW_GRADIENT_NONE)
-		cow_draw_gradient_rect(buf, x, y, w, h, gradient);
-}
-
-static void
-draw_submenu_arrow(struct cow_pixbuf *buf, int x, int y, int size,
-    bool depressed)
-{
-	if (buf == NULL || buf->pixels == NULL)
-		return;
-	if (depressed) {
-		x++;
-		y++;
-	}
-
-	uint32_t fill = 0;
-	if (x >= 0 && x < buf->width && y >= 0 && y < buf->height)
-		fill = buf->pixels[y * buf->stride_px + x];
-	float base[4];
-	struct cow_colour_triple arrow_colours;
-	cow_colour_from_pixel(base, fill);
-	cow_colour_make_triple(&arrow_colours, base);
-
-	for (int i = 0; i <= size; i++) {
-		int half = size - i;
-		cow_draw_vline(buf, x + i, y - half, y + half, fill);
-	}
-
-	uint32_t top_left = depressed ? arrow_colours.dk : arrow_colours.lt;
-	uint32_t bottom_right = depressed ? arrow_colours.lt : arrow_colours.dk;
-	cow_draw_vline(buf, x, y - size, y + size, top_left);
-	for (int i = 0; i <= size; i++) {
-		cow_draw_hline(buf, x + i, x + i, y - size + i, top_left);
-		cow_draw_hline(buf, x + i, x + i, y + size - i,
-		    bottom_right);
-	}
-}
-
-static bool
-menu_item_cache_icon(struct cow_menu_item *item, int size)
-{
-	if (item == NULL || item->icon == NULL || size <= 0)
-		return (false);
-	if (item->icon_pixels != NULL && item->icon_cache_size == size)
-		return (true);
-
-	xfree(item->icon_pixels);
-	item->icon_pixels = xcalloc((size_t)size * size, sizeof(uint32_t));
-	item->icon_cache_size = 0;
-	struct cow_pixbuf icon = {
-		.pixels = item->icon_pixels,
-		.stride_px = size,
-		.width = size,
-		.height = size,
-	};
-	if (!cow_image_render_rect(item->icon, &icon, 0, 0, size, size)) {
-		xfree(item->icon_pixels);
-		item->icon_pixels = NULL;
-		return (false);
-	}
-	item->icon_cache_size = size;
-	return (true);
-}
-
-static void
-menu_item_draw_icon(cairo_surface_t *target, struct cow_menu_item *item,
-    int x, int y, int size)
-{
-	if (target == NULL || !menu_item_cache_icon(item, size))
-		return;
-
-	cairo_surface_t *icon = cairo_image_surface_create_for_data(
-	    (unsigned char *)item->icon_pixels, CAIRO_FORMAT_ARGB32, size, size,
-	    size * (int)sizeof(uint32_t));
-	cairo_t *cr = cairo_create(target);
-	cairo_set_source_surface(cr, icon, x, y);
-	cairo_rectangle(cr, x, y, size, size);
-	cairo_fill(cr);
-	cairo_destroy(cr);
-	cairo_surface_destroy(icon);
-}
-
-static void
-menu_draw_checkbox(struct cow_pixbuf *buf, int x, int y, bool checked,
-    uint32_t colour)
-{
-	cow_draw_hline(buf, x, x + MENU_CHECK_SIZE - 1, y, colour);
-	cow_draw_hline(buf, x, x + MENU_CHECK_SIZE - 1,
-	    y + MENU_CHECK_SIZE - 1, colour);
-	cow_draw_vline(buf, x, y, y + MENU_CHECK_SIZE - 1, colour);
-	cow_draw_vline(buf, x + MENU_CHECK_SIZE - 1, y,
-	    y + MENU_CHECK_SIZE - 1, colour);
-	if (checked)
-		cow_draw_fill_rect(buf, x + 2, y + 2, MENU_CHECK_SIZE - 4,
-		    MENU_CHECK_SIZE - 4, colour);
-}
-
-static void
-popup_render(struct cow_menu_popup *p)
-{
-	if (p == NULL || p->buffer == NULL || p->buffer->data == NULL)
-		return;
-
-	const struct cow_menu_style *st	 = &p->style;
-	struct cow_pixbuf	     buf = {
-			   .pixels    = p->buffer->data,
-			   .stride_px = p->buffer->stride / 4,
-			   .width     = p->width,
-			   .height    = p->height,
-	};
-
-	uint32_t hl_px, sh_px;
-	menu_relief_colours(st->bg, &hl_px, &sh_px);
-	const uint32_t sep_px    = px(st->separator);
-	const uint32_t border_px = px(st->border);
-
-	fill_style_rect(&buf, 0, 0, p->width, p->height, st->bg,
-	    &st->bg_gradient);
-	if (p->side_w > 0) {
-		int content_h = p->height - st->border_width * 2;
-		if (st->side_colour[3] > 0.0f)
-			cow_draw_fill_rect(&buf, st->border_width,
-			    st->border_width, p->side_w, content_h,
-			    px(st->side_colour));
-		(void)cow_image_render_rect(st->side_image, &buf,
-		    st->border_width,
-		    st->border_width + content_h - p->side_h,
-		    p->side_image_w, p->side_h);
-	}
-
-	draw_menu_border(&buf, st, border_px);
-
-	int		 y	= st->border_width;
-	int		 x	= st->border_width + p->side_w;
-	int		 innerw = p->width - st->border_width * 2 - p->side_w;
-	int		 idx	= 0;
-	cairo_surface_t *cs =
-	    cairo_image_surface_create_for_data((unsigned char *)buf.pixels,
-		CAIRO_FORMAT_ARGB32, p->width, p->height, p->buffer->stride);
-
-	/* Keep submenu arrows aligned across rows. */
-	const int ARROW_SIZE   = 4;
-	const int ICON_GUTTER  = menu_icon_gutter(p->def, st);
-	const int CHECK_GUTTER = p->def->multi_select ? MENU_CHECK_GUTTER : 0;
-
-	struct cow_menu_item *it;
-	for (int row = 0; row < p->row_count; row++) {
-		it = p->rows[row].item;
-		int rh = item_row_height(it, p->item_h - st->padding_y * 2, st);
-
-		switch (it->type) {
-		case COW_MENU_ITEM_SEPARATOR: {
-			cow_draw_hline(&buf, x + 2, x + innerw - 3, y, sh_px);
-			cow_draw_hline(&buf, x + 2, x + innerw - 3, y + 1,
-			    hl_px);
-			break;
-		}
-		case COW_MENU_ITEM_TITLE:
-			fill_style_rect(&buf, x, y, innerw, rh, st->title_bg,
-			    &st->title_bg_gradient);
-			{
-			char label[512];
-			int  underline;
-			menu_label_resolve(p->def, it, label, sizeof(label),
-			    &underline);
-			if (p->def->typeahead &&
-			    p->def->typeahead_query[0] != '\0') {
-				snprintf(label, sizeof(label), "Search: %s",
-				    p->def->typeahead_query);
-				underline = -1;
-			}
-			render_text(cs, x + st->padding_x, y,
-			    innerw - st->padding_x * 2, rh - 2, label,
-			    underline, st->title_fg, st, true,
-			    1 /* centre */);
-			}
-			for (int u = 0; u < st->title_underlines && u < 2; u++) {
-				int yy = y + rh - 2 - u * 2;
-				cow_draw_hline(&buf, x + 2, x + innerw - 3, yy,
-				    sep_px);
-			}
-			break;
-		case COW_MENU_ITEM_DISABLED: {
-			int label_x = x + st->padding_x + CHECK_GUTTER +
-			    ICON_GUTTER;
-			int label_w = innerw - st->padding_x * 2 -
-			    MENU_ARROW_GUTTER - ICON_GUTTER - CHECK_GUTTER;
-			if (label_w < 1)
-				label_w = 1;
-			if (it->icon != NULL && st->icon_size > 0)
-				menu_item_draw_icon(cs, it,
-				    x + st->padding_x + CHECK_GUTTER,
-				    y + (rh - st->icon_size) / 2,
-				    st->icon_size);
-			char label[512];
-			menu_label_resolve(p->def, it, label, sizeof(label),
-			    NULL);
-			/* Passive items are informational text, not unavailable
-			 * actions. Keep the normal foreground contrast.
-			 */
-			render_text(cs, label_x, y, label_w, rh,
-			    label, -1, p->passive ? st->fg : st->disabled,
-			    st, false, 0);
-			break;
-		}
-		case COW_MENU_ITEM_NORMAL:
-		default: {
-			bool hovered = (idx == p->selected);
-			bool open_child = (hovered && it->is_popup &&
-			    p->child != NULL);
-			if (hovered) {
-				if (st->selection_relief ==
-				    COW_MENU_SELECTION_RELIEF_RAISED) {
-					cow_draw_relieve_rect(&buf, x, y,
-					    innerw - 1, rh - 1, 2,
-					    hl_px, hl_px, sh_px, sh_px);
-				} else if (st->selection_relief ==
-				    COW_MENU_SELECTION_RELIEF_SUNKEN) {
-					cow_draw_relieve_rect(&buf, x, y,
-					    innerw - 1, rh - 1, 2,
-					    sh_px, sh_px, hl_px, hl_px);
-				} else {
-					cow_draw_fill_rect(&buf, x, y, innerw, rh,
-					    hl_px);
-				}
-			}
-
-			int label_x = x + st->padding_x + CHECK_GUTTER +
-			    ICON_GUTTER;
-			int label_w = innerw - st->padding_x * 2 -
-			    MENU_ARROW_GUTTER - ICON_GUTTER - CHECK_GUTTER;
-			if (label_w < 1)
-				label_w = 1;
-			if (p->def->multi_select &&
-			    it->type == COW_MENU_ITEM_NORMAL && !it->is_popup) {
-				int source = p->rows[row].source_index;
-				bool checked = source >= 0 &&
-				    (size_t)source < p->checked_count &&
-				    p->checked[source];
-				menu_draw_checkbox(&buf, x + st->padding_x,
-				    y + (rh - MENU_CHECK_SIZE) / 2, checked,
-				    px(st->fg));
-			}
-			if (it->icon != NULL && st->icon_size > 0)
-				menu_item_draw_icon(cs, it,
-				    x + st->padding_x + CHECK_GUTTER,
-				    y + (rh - st->icon_size) / 2,
-				    st->icon_size);
-			char label[512];
-			int  underline;
-			menu_label_resolve(p->def, it, label, sizeof(label),
-			    &underline);
-			render_text(cs, label_x, y, label_w, rh,
-			    label, underline, st->fg, st, false, 0);
-
-			if (it->is_popup) {
-				int cy = y + rh / 2;
-				int cx = x + innerw - MENU_ARROW_GUTTER / 2 -
-				    ARROW_SIZE / 2;
-				draw_submenu_arrow(&buf, cx, cy, ARROW_SIZE,
-				    open_child);
-			}
-			break;
-		}
-		}
-		y += rh;
-		idx++;
-	}
-	cairo_surface_destroy(cs);
-}
 
 void
 cow_menu_popup_redraw(struct cow_menu_popup *popup)
@@ -1993,7 +1087,7 @@ popup_materialise(struct cow_menu_popup *p)
 	if (p->buffer == NULL)
 		return;
 
-	popup_render(p);
+	menu_render_popup(p);
 	river_node_v1_set_position(p->node, p->x, p->y);
 	river_node_v1_place_top(p->node);
 
@@ -2011,7 +1105,7 @@ popup_recommit(struct cow_menu_popup *p)
 	if (p == NULL || p->buffer == NULL || p->surface == NULL ||
 	    p->shell_surface == NULL)
 		return;
-	popup_render(p);
+	menu_render_popup(p);
 	cow_shm_buffer_attach(p->buffer, p->surface);
 	river_shell_surface_v1_sync_next_commit(p->shell_surface);
 	wl_surface_commit(p->surface);
@@ -2084,7 +1178,7 @@ popup_refit_position(struct cow_menu_popup *p)
 		it = parent->rows[row].item;
 		if (idx >= parent->child_item)
 			break;
-		y += item_row_height(it,
+		y += menu_row_height(it,
 		    parent->item_h - st->padding_y * 2, st);
 		idx++;
 	}
@@ -2210,7 +1304,7 @@ item_under(const struct cow_menu_popup *p, int px_x, int px_y)
 	struct cow_menu_item *it;
 	for (int row = 0; row < p->row_count; row++) {
 		it = p->rows[row].item;
-		int rh = item_row_height(it, p->item_h - st->padding_y * 2, st);
+		int rh = menu_row_height(it, p->item_h - st->padding_y * 2, st);
 		if (px_y >= y && px_y < y + rh)
 			return (idx);
 		y += rh;
@@ -2436,7 +1530,7 @@ dispatch_item(struct cow_menu_popup *p, struct cow_menu_item *it)
 			iter = p->rows[row].item;
 			if (iter == it)
 				break;
-			y += item_row_height(iter,
+			y += menu_row_height(iter,
 			    p->item_h - st->padding_y * 2, st);
 			opener_idx++;
 		}
@@ -2673,31 +1767,6 @@ nav_hotkey(struct cow_menu_popup *p, int key)
 	return (false);
 }
 
-static bool
-label_contains_folded(const char *label, const char *query)
-{
-	if (label == NULL || query == NULL)
-		return (false);
-	if (*query == '\0')
-		return (true);
-	for (const char *start = label; *start != '\0'; start++) {
-		const char *s = start;
-		const char *q = query;
-		while (*s != '\0' && *q != '\0') {
-			if (*s == '&' && s[1] != '\0')
-				s++;
-			if (hotkey_fold((unsigned char)*s) !=
-			    hotkey_fold((unsigned char)*q))
-				break;
-			s++;
-			q++;
-		}
-		if (*q == '\0')
-			return (true);
-	}
-	return (false);
-}
-
 static void
 nav_typeahead_match(struct cow_menu_popup *p)
 {
@@ -2724,7 +1793,7 @@ nav_number(struct cow_menu_popup *p, int key)
 	for (int row = 0; row < p->row_count; row++) {
 		it = p->rows[row].item;
 		if (item_selectable(it) &&
-		    label_explicit_hotkey(it->label) == key) {
+		    menu_explicit_hotkey(it->label) == key) {
 			p->selected = idx;
 			dispatch_item(p, it);
 			return (true);
@@ -2789,7 +1858,7 @@ menu_navigate(const char *direction)
 			p->def->typeahead_query[len - 1] = '\0';
 		nav_typeahead_match(p);
 	} else if (direction[0] != '\0' && direction[1] == '\0') {
-		int key = hotkey_fold((unsigned char)direction[0]);
+		int key = menu_hotkey_fold((unsigned char)direction[0]);
 		if (p->def->numbered && isdigit((unsigned char)key)) {
 			(void)nav_number(p, key);
 		} else if (p->def->typeahead && isalnum((unsigned char)key)) {

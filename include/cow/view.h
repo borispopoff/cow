@@ -565,6 +565,9 @@ void cow_view_set_pending_geometry_anchored(struct cow_view *, int, int, int,
 /*
  * Compute the frame bounding box (border + titlebar + content).
  */
+/* Effective frame policy; use_ssd caches it for render cleanup only. */
+bool cow_view_has_frame(const struct cow_view *);
+void cow_view_reconcile_frame(struct cow_view *);
 struct cow_box cow_view_frame_box(const struct cow_view *);
 
 /* Compute a frame box at a hypothetical content origin. */

@@ -202,6 +202,18 @@ void
 cow_titlebar_frame_geometry(const struct cow_view *view, int cw, int ch,
     int *frame_w, int *frame_h, int *content_x, int *content_y)
 {
+ if (!cow_view_has_frame(view)) {
+  *frame_w = cw; *frame_h = ch;
+  *content_x = *content_y = 0;
+  return;
+ }
+ cow_titlebar_layout_geometry(view, cw, ch, frame_w, frame_h, content_x, content_y);
+}
+
+void
+cow_titlebar_layout_geometry(const struct cow_view *view, int cw, int ch,
+    int *frame_w, int *frame_h, int *content_x, int *content_y)
+{
 	int bw = view->dec.border_width;
 	int tt = view->dec.title_thickness;
 	enum cow_titlebar_position pos = view->cfg.titlebar.position;

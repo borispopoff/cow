@@ -16,8 +16,9 @@
 
 
 /* Exercise icon appearance without a compositor or real Wayland objects. */
-#include "../src/view.c"
+#include "../src/view-icon.c"
 #include <stdio.h>
+#include "cow/cmd.h"
 
 #define CHECK(expr) do { \
 	if (!(expr)) { \
@@ -106,7 +107,7 @@ main(void)
 	icon_colours(&view, &bg, &fg);
 	CHECK(bg == view.cfg.titlebar.inactive_colour && fg == view.cfg.titlebar.fg_inactive);
 	view.icon_hovered = true;
-	cow_view_icon_destroy(&view);
+	view_icon_destroy(&view);
 	CHECK(!view.icon_hovered);
 	CHECK(ARRAY_LENGTH(&queue->causes) == 0);
 	cmdq_free(queue);

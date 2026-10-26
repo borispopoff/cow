@@ -67,6 +67,8 @@ struct cow_box cow_titlebar_squeezed_rect(const struct cow_view *);
 
 struct cow_box cow_titlebar_squeezed_rect_for(const struct cow_view *, int,
     int);
+/* Nominal metrics for container layout, including inactive/fullscreen tabs. */
+void cow_titlebar_layout_geometry(const struct cow_view *, int, int, int *, int *, int *, int *);
 void cow_titlebar_frame_geometry(const struct cow_view *, int, int, int *, int *,
     int *, int *);
 /* Visible frame as body plus titlebar, in layout coordinates. The supplied

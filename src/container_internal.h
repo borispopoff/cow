@@ -18,7 +18,7 @@
 
 #include "cow/container.h"
 
-/* Shared only by the runtime container and restart-state implementation. */
+/* Private topology operations shared by runtime, attachments and restoration. */
 struct cow_container_pane *container_pane_from_layout(
     struct cow_container_layout *);
 struct cow_container_pane *container_pane_create(void);
@@ -30,5 +30,8 @@ bool container_frame_delta(struct cow_box, struct cow_box, struct cow_box,
 void container_pane_normalize_columns(struct cow_container_layout *);
 void container_apply_layout(struct cow_container *);
 int  container_allocate_id(void);
+bool container_member_add(struct cow_container *, struct cow_container_pane *, struct cow_view *);
+void container_pane_branch_insert(struct cow_container *, struct cow_container_layout *,
+    struct cow_container_layout *, struct cow_container_layout *, enum cow_container_axis, bool);
 
 #endif

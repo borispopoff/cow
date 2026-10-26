@@ -24,119 +24,12 @@
 #include "cow/titlebar.h"
 
 #include <limits.h>
-#include <fnmatch.h>
 #include <string.h>
-#include <strings.h>
-#include <time.h>
 
 #include "river-window-management-v1-client-protocol.h"
 
 static int next_container_id;
 static int next_pane_id;
-struct pending_attachment {
-	struct pending_attachment *next;
-	struct cow_view		  *host;
-	char			  *name, *app_id, *title;
-	struct cow_box		   slot;
-	struct timespec		   expires;
-	bool			   visible, close;
-};
-static struct pending_attachment *pending_attachments;
-
-void
-cow_container_attach_cancel(struct cow_view *host, const char *name)
-{
-	struct pending_attachment **link = &pending_attachments;
-	while (*link) {
-		struct pending_attachment *p = *link;
-		if (p->host != host || (name && strcmp(name, p->name))) {
-			link = &p->next;
-			continue;
-		}
-		*link = p->next;
-		xfree(p->name);
-		xfree(p->app_id);
-		xfree(p->title);
-		xfree(p);
-		if (name)
-			return;
-	}
-}
-
-bool
-cow_container_attach_wait(struct cow_view *host, const char *name,
-    const char *app_id, const char *title, struct cow_box slot, bool visible,
-    bool close)
-{
-	struct cow_container *c = cow_container_window_owner(host);
-	if (!host || host->closed || !host->output || !host->desk ||
-	    host->container_member || host->parent || (c && !c->attached) ||
-	    !name || !*name || !app_id || !*app_id || slot.width < 1 ||
-	    slot.width > 32768 || slot.height < 1 || slot.height > 32768)
-		return false;
-	cow_container_attach_cancel(host, name);
-	struct pending_attachment *p = xcalloc(1, sizeof(*p));
-	p->host			     = host;
-	p->name			     = xstrdup(name);
-	p->app_id		     = xstrdup(app_id);
-	p->title		     = xstrdup0(title);
-	p->slot			     = slot;
-	p->visible		     = visible;
-	p->close		     = close;
-	clock_gettime(CLOCK_MONOTONIC, &p->expires);
-	p->expires.tv_sec += 10;
-	p->next		    = pending_attachments;
-	pending_attachments = p;
-	return true;
-}
-
-/* Consume only a new client, before its initial configure where possible.
- * Ambiguous matches are left to the module's ordinary discovery path.
- */
-void
-cow_container_attach_mapped(struct cow_view *view)
-{
-	/* On-map rules may have changed geometry or decorations since the
-	 * initial configure. The attachment still owns both.
-	 */
-	if (cow_container_is_attached_client(view)) {
-		container_apply_layout(cow_view_container(view));
-		if (view->pending_resize) {
-			view->x = view->pending_x;
-			view->y = view->pending_y;
-			cow_view_sync_vxy_from_global(view);
-		}
-		return;
-	}
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	struct pending_attachment *match = NULL, *p;
-	for (p = pending_attachments; p; p = p->next) {
-		if (now.tv_sec > p->expires.tv_sec ||
-		    (now.tv_sec == p->expires.tv_sec &&
-			now.tv_nsec >= p->expires.tv_nsec) ||
-		    !view->app_id || strcasecmp(view->app_id, p->app_id) ||
-		    (p->title &&
-			fnmatch(p->title, view->title ? view->title : "", 0)))
-			continue;
-		if (match)
-			return;
-		match = p;
-	}
-	if (match &&
-	    cow_container_attach(match->host, view, match->name, match->slot,
-		match->visible, match->close)) {
-		/* Ordinary placement must not move a newly attached client. */
-		view->placed = true;
-		if (view->pending_resize) {
-			view->x = view->pending_x;
-			view->y = view->pending_y;
-			cow_view_sync_vxy_from_global(view);
-		}
-		cow_container_attach_cancel(match->host, match->name);
-	}
-}
-
 static int  pane_index(const struct cow_container_layout *,
      const struct cow_container_layout *, int *);
 static bool pane_can_expand(const struct cow_container_layout *,
@@ -271,8 +164,8 @@ pane_replace(struct cow_container *c, struct cow_container_layout *old,
 		parent->child[parent->child[1] == old] = replacement;
 }
 
-static void
-pane_branch_insert(struct cow_container *c,
+void
+container_pane_branch_insert(struct cow_container *c,
     struct cow_container_layout		*destination,
     struct cow_container_layout *branch, struct cow_container_layout *leaf,
     enum cow_container_axis axis, bool before)
@@ -379,7 +272,7 @@ pane_frame_metrics(const struct cow_container_member *m, int *fw, int *fh,
     int *cx, int *cy, bool display)
 {
 	const struct cow_view *view = m->view;
-	cow_titlebar_frame_geometry(view, 0, 0, fw, fh, cx, cy);
+	cow_titlebar_layout_geometry(view, 0, 0, fw, fh, cx, cy);
 	/* Also works while validating restart state, before membership is live.
 	 */
 	int tt	  = pane_title_visible(m->container, m->pane) ?
@@ -707,23 +600,20 @@ container_apply_layout(struct cow_container *c)
 	if (c->frame_view)
 		c->frame_view->dec.dirty = true;
 	container_title_metrics(c);
-	struct cow_container_pane   *zoom = c->shaded ? NULL : zoomed_pane(c);
 	struct cow_container_member *m;
 	bool			     split = c->frame_view ||
 	    c->root->layout.axis != COW_CONTAINER_LEAF;
 
 	wl_list_for_each(m, &c->members, link)
 	{
+		cow_view_reconcile_frame(m->view);
 		if (m->pane->layout.hidden) {
-			m->view->use_ssd   = false;
 			m->view->dec.dirty = true;
 			continue;
 		}
 		if (m->view->fullscreen)
 			continue;
 		struct cow_box box = container_pane_content(m);
-		m->view->use_ssd   = !c->attached && m->pane->active == m &&
-		    !zoom_hides_pane(zoom, m->pane);
 		m->view->dec.dirty = true;
 		bool collapsed	   = m->pane->layout.collapsed !=
 			COW_CONTAINER_LEAF ||
@@ -1395,6 +1285,7 @@ member_unlink(struct cow_container_member *m)
 			    pane->active, pane_link);
 	}
 	m->view->container_member = NULL;
+	cow_view_reconcile_frame(m->view);
 	m->view->dec.title_thickness = m->view->cfg.titlebar.enabled ?
 	    m->view->dec.nominal_title_thickness :
 	    0;
@@ -1414,7 +1305,7 @@ member_detach(struct cow_container_member *m)
 	struct cow_container_pane *pane = m->pane;
 	member_unlink(m);
 	if (pane->active != NULL) {
-		pane->active->view->use_ssd   = !c->attached;
+		cow_view_reconcile_frame(pane->active->view);
 		pane->active->view->dec.dirty = true;
 	}
 	pane_prune(c, pane);
@@ -1654,7 +1545,7 @@ cow_container_complete_tab_split(struct cow_container *c)
 		if (members[i] == NULL)
 			continue;
 		views[i]->container_member = members[i];
-		views[i]->use_ssd	   = true;
+		cow_view_reconcile_frame(views[i]);
 		views[i]->dec.dirty	   = true;
 	}
 	frame->layer	 = target->layer;
@@ -1666,7 +1557,7 @@ cow_container_complete_tab_split(struct cow_container *c)
 		cow_container_activate(c, members[c->split_empty ? 0 : 1]);
 	else {
 		c->active      = members[0];
-		frame->use_ssd = false;
+		cow_view_reconcile_frame(frame);
 	}
 	cow_stack_mark_dirty();
 	cow_update_request(COW_UPDATE_MANAGE | COW_UPDATE_STATUS);
@@ -1701,7 +1592,7 @@ cow_container_split_empty(struct cow_container *c,
 	struct cow_container_pane   *leaf	 = container_pane_create(),
 				  *branch	 = container_pane_create();
 	leaf->name				 = xstrdup0(name);
-	pane_branch_insert(c, destination, &branch->layout, &leaf->layout, axis,
+	container_pane_branch_insert(c, destination, &branch->layout, &leaf->layout, axis,
 	    before);
 	if ((frame.width == 0 && c->n_members == 0) ||
 	    cow_container_arrange(c, frame)) {
@@ -1795,8 +1686,8 @@ cow_container_can_tab(const struct cow_container *c,
 		(!c->root || c->root->layout.axis == COW_CONTAINER_LEAF));
 }
 
-static bool
-container_add(struct cow_container *c, struct cow_container_pane *pane,
+bool
+container_member_add(struct cow_container *c, struct cow_container_pane *pane,
     struct cow_view *view)
 {
 	if (view->container_member != NULL ||
@@ -1854,7 +1745,7 @@ container_add(struct cow_container *c, struct cow_container_pane *pane,
 
 	/* Non-active members must not draw their own frame */
 	if (m->pane->active != m) {
-		view->use_ssd = false;
+		cow_view_reconcile_frame(view);
 		cow_view_drop_decoration(view);
 	}
 
@@ -1871,131 +1762,10 @@ container_add(struct cow_container *c, struct cow_container_pane *pane,
 bool
 cow_container_add(struct cow_container *c, struct cow_view *view)
 {
-	return container_add(c,
+	return container_member_add(c,
 	    c->active != NULL ? c->active->pane :
 				cow_container_pane_next(c, NULL),
 	    view);
-}
-
-/* A module supplies slot rectangles; CoW owns the clients and their shared
- * visibility/stacking. No auxiliary toplevel is needed for these groups.
- */
-void
-cow_container_attachment_sync(struct cow_container *c)
-{
-	struct cow_view *host = c->frame_view;
-	if (!host || host->closed || !host->output || !host->desk)
-		return;
-	struct cow_box frame = { host->x, host->y, host->content_width,
-		host->content_height };
-	if (host->pending_resize)
-		frame = (struct cow_box) { host->pending_x, host->pending_y,
-			host->pending_width, host->pending_height };
-	bool changed = memcmp(&frame, &c->frame, sizeof(frame)) != 0;
-	c->frame     = frame;
-	c->output    = host->output;
-	c->desk	     = host->desk;
-	c->flags     = host->flags;
-	struct cow_container_member *m;
-	wl_list_for_each(m, &c->members, link)
-	{
-		struct cow_view *v   = m->view;
-		struct cow_box	 box = m->pane->attachment;
-		int64_t		 x   = (int64_t)frame.x + box.x;
-		int64_t		 y   = (int64_t)frame.y + box.y;
-		if (x < INT_MIN || x > INT_MAX - box.width || y < INT_MIN ||
-		    y > INT_MAX - box.height)
-			continue;
-		box.x = (int)x;
-		box.y = (int)y;
-		changed |= memcmp(&box, &m->pane->layout.box, sizeof(box)) != 0;
-		m->pane->layout.box = box;
-		if (v->output != host->output || v->desk != host->desk) {
-			wl_list_remove(&v->desk_views);
-			wl_list_remove(&v->output_views);
-			v->output = host->output;
-			v->desk	  = host->desk;
-			wl_list_insert(&v->desk->views, &v->desk_views);
-			wl_list_insert(&v->output->visible_views,
-			    &v->output_views);
-			changed = true;
-		}
-		uint32_t mask  = COW_VIEW_STICKY_DESK_FLAG |
-		    COW_VIEW_STICKY_PAGE_FLAG | COW_VIEW_ICONIFIED_FLAG;
-		uint32_t flags = (v->flags & ~mask) | (host->flags & mask);
-		changed |= flags != v->flags || v->layer != host->layer;
-		v->flags = flags;
-		v->layer = host->layer;
-	}
-	if (changed) {
-		container_apply_layout(c);
-		cow_stack_mark_dirty();
-	}
-}
-
-bool
-cow_container_attach(struct cow_view *host, struct cow_view *view,
-    const char *name, struct cow_box slot, bool visible, bool close_with_host)
-{
-	struct cow_container *c = cow_container_window_owner(host);
-	if (!host || host->closed || !host->output || !host->desk ||
-	    host->container_member || host->parent || (c && !c->attached) ||
-	    !name || !*name || slot.width < 1 || slot.height < 1 ||
-	    slot.width > 32768 || slot.height > 32768)
-		return false;
-	struct cow_container_pane *pane = c ? cow_container_pane_find(c, name) :
-					      NULL;
-	if (!view && (!pane || !pane->active))
-		return false;
-	if (view &&
-	    (view == host || view->closed || view->parent || view->fullscreen ||
-		cow_container_window_view(view) ||
-		(view->container_member && cow_view_pane(view) != pane) ||
-		(pane && pane->active && pane->active->view != view)))
-		return false;
-	if (pane && pane->active && pane->layout.hidden == !visible &&
-	    pane->close_with_host == close_with_host &&
-	    memcmp(&pane->attachment, &slot, sizeof(slot)) == 0) {
-		cow_container_attachment_sync(c);
-		return true;
-	}
-	if (!c) {
-		c = xcalloc(1, sizeof(*c));
-		wl_list_init(&c->members);
-		c->id	    = container_allocate_id();
-		c->root	    = container_pane_create();
-		c->attached = c->framed = c->persistent = true;
-		c->output				= host->output;
-		c->desk					= host->desk;
-		c->flags				= host->flags;
-		wl_list_insert(&cow_wm.containers, &c->wm_link);
-		cow_container_set_frame(c, host);
-	}
-	if (!pane) {
-		pane = c->root;
-		if (pane->name || pane->layout.axis != COW_CONTAINER_LEAF) {
-			pane = container_pane_create();
-			struct cow_container_pane *branch =
-			    container_pane_create();
-			pane_branch_insert(c, &c->root->layout, &branch->layout,
-			    &pane->layout, COW_CONTAINER_HORIZONTAL, false);
-		}
-		pane->name = xstrdup(name);
-	}
-	pane->attachment    = slot;
-	pane->close_with_host = close_with_host;
-	pane->layout.hidden = !visible;
-	if (view && !view->container_member && !container_add(c, pane, view))
-		return false;
-	if (!c->active)
-		c->active = pane->active;
-	cow_container_attachment_sync(c);
-	container_apply_layout(c);
-	if (!visible && cow_wm_effective_focus() == pane->active->view)
-		cow_wm_request_focus(host);
-	cow_stack_mark_dirty();
-	cow_update_request(COW_UPDATE_MANAGE | COW_UPDATE_STATUS);
-	return true;
 }
 
 bool
@@ -2011,7 +1781,7 @@ cow_container_insert(struct cow_container *c, struct cow_container_pane *pane,
 	bool	       unplaced = c->n_members == 0 && c->output == NULL;
 	if (unplaced)
 		c->frame = cow_view_frame_box(view);
-	if (!container_add(c, pane, view)) {
+	if (!container_member_add(c, pane, view)) {
 		c->frame = saved;
 		return false;
 	}
@@ -2060,7 +1830,7 @@ cow_container_add_placeholder(struct cow_container *c,
     struct cow_container_pane *pane, struct cow_view *view)
 {
 	if (pane->n_tabs || !view->container_placeholder ||
-	    !container_add(c, pane, view))
+	    !container_member_add(c, pane, view))
 		return false;
 	if (c->frame_view) {
 		view->raise_seq = c->frame_view->raise_seq;
@@ -2096,7 +1866,7 @@ cow_container_add_to(struct cow_view *target, struct cow_view *source)
 	struct cow_container_member *m = target->container_member;
 
 	return m != NULL && !m->container->attached &&
-	    container_add(m->container, m->pane, source);
+	    container_member_add(m->container, m->pane, source);
 }
 
 /* Move a whole pane, keeping its tabs and saved detach geometries intact. */
@@ -2139,7 +1909,7 @@ cow_container_rearrange(struct cow_view *target, struct cow_view *source,
 		from->n_tabs = 0;
 		to->active   = from->active;
 	} else {
-		pane_branch_insert(c, destination, parent, &from->layout, axis,
+		container_pane_branch_insert(c, destination, parent, &from->layout, axis,
 		    before);
 	}
 	if (!cow_container_arrange(c, c->frame)) {
@@ -2213,7 +1983,7 @@ cow_container_split(struct cow_view *target, struct cow_view *source,
 	wl_list_insert(&leaf->tabs, &sm->pane_link);
 	leaf->n_tabs	     = 1;
 	leaf->active	     = sm;
-	pane_branch_insert(c, destination, &branch->layout, &leaf->layout, axis,
+	container_pane_branch_insert(c, destination, &branch->layout, &leaf->layout, axis,
 	    before);
 	if (cow_container_arrange(c, frame))
 		return true;
@@ -2260,16 +2030,17 @@ cow_container_activate(struct cow_container *c,
 	 * from rapid clicks are still routed to a valid decoration surface.
 	 * The render cycle's deferred cleanup (cow_view_apply_render) will
 	 * destroy it once the new active member's decoration is ready. */
-	if (member->pane->active != NULL && member->pane->active != member) {
-		struct cow_view *old = member->pane->active->view;
-		old->use_ssd	     = false;
+	struct cow_view *old = member->pane->active ? member->pane->active->view : NULL;
+	if (old != NULL && old != member->view) {
 		old->dec.dirty	     = true;
 		old->needs_raise     = false;
 	}
 
 	c->active		  = member;
 	member->pane->active	  = member;
-	member->view->use_ssd	  = !c->attached;
+	if (old != NULL)
+		cow_view_reconcile_frame(old);
+	cow_view_reconcile_frame(member->view);
 	member->view->dec.dirty	  = true;
 	member->view->needs_raise = true;
 	container_title_metrics(c);
@@ -2431,7 +2202,7 @@ cow_container_remove_view(struct cow_view *view)
 	m = NULL;
 
 	/* Restore independent decoration */
-	view->use_ssd = true;
+	cow_view_reconcile_frame(view);
 	cow_decoration_fini(&view->dec);
 	cow_decoration_init(view);
 
@@ -2475,8 +2246,8 @@ cow_container_destroy(struct cow_container *c)
 	struct cow_container_member *m, *tmp;
 	wl_list_for_each_safe(m, tmp, &c->members, link)
 	{
-		m->view->use_ssd = true;
 		member_unlink(m);
+		cow_view_reconcile_frame(m->view);
 		m->view->pending_clip = true;
 		m->view->clip_x = m->view->clip_y = 0;
 		m->view->clip_w = m->view->clip_h = 0;
@@ -2519,7 +2290,7 @@ cow_container_forget_view(struct cow_view *view)
 		return;
 	} else if (was_active) {
 		c->active = wl_container_of(c->members.next, c->active, link);
-		c->active->view->use_ssd   = true;
+		cow_view_reconcile_frame(c->active->view);
 		c->active->view->dec.dirty = true;
 	}
 	container_title_metrics(c);
@@ -2559,6 +2330,17 @@ cow_view_is_active_tab(const struct cow_view *view)
 	if (view->container_member == NULL)
 		return true; /* uncontained views are always "active" */
 	return view->container_member->pane->active == view->container_member;
+}
+
+bool
+cow_container_owns_frame(const struct cow_view *view)
+{
+ const struct cow_container_member *member = view->container_member;
+ if (!member) return true;
+ struct cow_container *c = member->container;
+ return !c->attached && member->pane->active == member &&
+     !member->pane->layout.hidden &&
+     !zoom_hides_pane(c->shaded ? NULL : zoomed_pane(c), member->pane);
 }
 
 bool

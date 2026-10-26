@@ -228,6 +228,7 @@ struct cow_container	  *cow_view_container(const struct cow_view *);
 struct cow_view *cow_container_ancestor(struct cow_view *, unsigned *);
 struct cow_container_pane *cow_view_pane(const struct cow_view *);
 bool			   cow_view_is_active_tab(const struct cow_view *);
+bool cow_container_owns_frame(const struct cow_view *);
 bool cow_container_hides_view(const struct cow_view *);
 /* Borders supplied by the neighbouring pane to the left or above. */
 uint32_t cow_container_shared_edges(const struct cow_view *);
