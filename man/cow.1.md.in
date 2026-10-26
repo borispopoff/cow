@@ -576,8 +576,10 @@ line continues the command on the next line.
 
 The **include** command reads additional commands from another file. Absolute
 paths are used as-is, paths beginning with **~/** are resolved relative to
-**\$HOME**, and other relative paths are resolved relative to
-**\$XDG\_RUNTIME\_DIR**.
+**\$HOME**, and other relative paths start in the directory of the file
+containing **include**. Nested includes use their own file's directory.
+Commands without a source file, such as those sent through **moocow**(1),
+use **\$XDG\_RUNTIME\_DIR** instead.
 
 Example:
 
@@ -1535,8 +1537,12 @@ Keybindings and window decorations are updated immediately on reload.
 ## include \_file\_
 
 Read and execute commands from *file*. Absolute paths are used as-is, **~/** is
-resolved relative to **\$HOME**, and other relative paths are resolved relative
-to **\$XDG\_RUNTIME\_DIR**.
+resolved relative to **\$HOME**, and other relative paths start in the directory
+of the file containing **include**, including inside a **script** block.
+Without a source file, relative paths start in **\$XDG\_RUNTIME\_DIR**.
+
+    include keybinds
+    include themes/my-theme/config
 
 ## keyboard-layout \[NAME\]
 

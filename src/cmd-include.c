@@ -55,6 +55,7 @@ static char *
 cmd_include_path(const char *path, struct cmd_q *cmdq)
 {
 	const char *base = NULL;
+	char *directory = NULL;
 	bool home_path =
 	    (path[0] == '~' && (path[1] == '\0' || path[1] == '/')) ||
 	    (strncmp(path, "$HOME", 5) == 0 &&
@@ -62,13 +63,18 @@ cmd_include_path(const char *path, struct cmd_q *cmdq)
 	    (strncmp(path, "${HOME}", 7) == 0 &&
 		(path[7] == '\0' || path[7] == '/'));
 	if (path[0] != '/' && !home_path) {
-		base = getenv("XDG_RUNTIME_DIR");
+		if (cmdq->cmd != NULL && cmdq->cmd->file != NULL) {
+			directory = cow_path_dirname(cmdq->cmd->file);
+			base = directory;
+		} else
+			base = getenv("XDG_RUNTIME_DIR");
 		if (base == NULL || base[0] == '\0') {
 			cmdq_error(cmdq, "include: XDG_RUNTIME_DIR not set");
 			return (NULL);
 		}
 	}
 	char *expanded = cow_path_resolve(base, path);
+	xfree(directory);
 	if (expanded == NULL)
 		cmdq_error(cmdq, "include: cannot expand path: %s", path);
 	return (expanded);

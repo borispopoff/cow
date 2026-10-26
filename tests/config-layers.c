@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <cJSON.h>
 
 #include "cow/config.h"
@@ -226,6 +227,22 @@ main(int argc, char **argv)
 	char *defaults, *user;
 	xasprintf(&defaults, "%s/defaults", directory);
 	xasprintf(&user, "%s/user", directory);
+	/* Each include, including one in a script, uses its source directory. */
+	char *subdir, *child, *leaf;
+	xasprintf(&subdir, "%s/theme", directory);
+	xasprintf(&child, "%s/config", subdir);
+	xasprintf(&leaf, "%s/settings", subdir);
+	CHECK(mkdir(subdir, 0700) == 0);
+	write_config(user, "include theme/config\n");
+	write_config(child, "script { include settings }\n");
+	write_config(leaf, "set step 73\n");
+	CHECK(cow_ipc_load_config(NULL, user));
+	CHECK(cow_config->step == 73);
+	CHECK(unlink(child) == 0 && unlink(leaf) == 0);
+	CHECK(rmdir(subdir) == 0);
+	xfree(subdir);
+	xfree(child);
+	xfree(leaf);
 	write_config(defaults,
 	    "set step 10\n"
 	    "bind L+a winops -i\n"
