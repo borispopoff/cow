@@ -82,6 +82,17 @@
 
 struct cow_wm cow_wm;
 
+void
+cow_wm_request_focus(struct cow_view *view)
+{
+ if (view != NULL && view->closed)
+  return;
+ if (cow_wm.pending_focus == view)
+  return;
+ cow_wm.pending_focus = view;
+ cow_update_request(COW_UPDATE_MANAGE);
+}
+
 struct cow_view *
 cow_wm_effective_focus(void)
 {
@@ -1206,16 +1217,17 @@ manage_apply_focus(void)
 static void
 manage_apply_pending_focus(void)
 {
-	if (cow_wm.pending_focus == NULL || cow_wm.pending_focus->closed)
-		return;
+ struct cow_view *view = cow_wm.pending_focus;
+ /* Consume before focusing: focus rules may request a subsequent target. */
+ cow_wm.pending_focus = NULL;
+ if (view == NULL || view->closed)
+  return;
+ struct cow_seat *seat;
+ wl_list_for_each(seat, &cow_wm.seats, wm_link) {
+  cow_seat_focus_view(seat, view);
+  break;
+ }
 
-	struct cow_seat *seat;
-	wl_list_for_each(seat, &cow_wm.seats, wm_link)
-	{
-		cow_seat_focus_view(seat, cow_wm.pending_focus);
-		break;
-	}
-	cow_wm.pending_focus = NULL;
 }
 
 static void

@@ -1260,7 +1260,7 @@ view_clear_wm_refs(struct cow_view *view)
 	if (cow_wm.drag_drop_source == view)
 		cow_wm.drag_drop_source = NULL;
 	if (cow_wm.pending_focus == view)
-		cow_wm.pending_focus = NULL;
+		cow_wm_request_focus(NULL);
 	if (cow_wm.focused_view == view)
 		cow_wm_set_focused_view(NULL);
 }
@@ -3448,11 +3448,11 @@ cow_view_iconify(struct cow_view *view)
 		struct cow_view *next = cow_view_walk(view, true,
 		    cow_view_focus_replacement_candidate);
 		if (next != NULL && next != view) {
-			cow_wm.pending_focus = next;
+			cow_wm_request_focus(next);
 		} else {
 			struct cow_seat *seat;
 
-			cow_wm.pending_focus = NULL;
+			cow_wm_request_focus(NULL);
 			if (focused != NULL && cow_view_is_iconified(focused)) {
 				cow_wm_set_focused_view(NULL);
 				wl_list_for_each(seat, &cow_wm.seats, wm_link)
@@ -3485,7 +3485,7 @@ cow_view_deiconify(struct cow_view *view)
 
 	/* Focus the restored window */
 	view->needs_raise    = true;
-	cow_wm.pending_focus = view;
+	cow_wm_request_focus(view);
 	cow_update_request(COW_UPDATE_MANAGE | COW_UPDATE_STATUS);
 
 	cow_rule_fire(COW_RULE_ON_DEICONIFY, view, view->desk, view->output);

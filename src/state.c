@@ -789,7 +789,7 @@ cow_state_restore(void)
 	if (cow_json_get_string(root, "focused", &focused_id)) {
 		struct cow_view *view = cow_view_find_by_identifier(focused_id);
 		if (view != NULL)
-			cow_wm.pending_focus = view;
+			cow_wm_request_focus(view);
 	}
 
 	if (cow_wm.restarted)

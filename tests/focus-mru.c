@@ -22,6 +22,7 @@
 #include "cow/seat.h"
 #include "cow/view.h"
 #include "cow/wm.h"
+#include "cow/update.h"
 #include "river-window-management-v1-client-protocol.h"
 
 #define CHECK(x) do { if (!(x)) { \
@@ -54,6 +55,20 @@ settle(void)
 int
 main(void)
 {
+ struct cow_view committed = {0}, requested = {0}, closed = {.closed = true};
+ cow_wm.focused_view = &committed;
+ cow_update_reset();
+ cow_wm_request_focus(&requested);
+ CHECK(cow_wm.focused_view == &committed);
+ CHECK(cow_wm_effective_focus() == &requested);
+ CHECK(cow_update_take() == COW_UPDATE_MANAGE);
+ cow_wm_request_focus(&closed);
+ CHECK(cow_wm_effective_focus() == &requested);
+ CHECK(cow_update_take() == COW_UPDATE_NONE);
+ cow_wm_request_focus(NULL);
+ CHECK(cow_wm_effective_focus() == &committed);
+ CHECK(cow_update_take() == COW_UPDATE_MANAGE);
+ cow_wm.focused_view = NULL;
 	cow_config = cow_config_create();
 	wl_list_init(&cow_wm.views);
 	wl_list_init(&cow_wm.outputs);

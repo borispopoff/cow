@@ -379,7 +379,7 @@ finish_move(struct cow_view *view, bool warp)
 	if (view->output == NULL || !cow_view_visible(view, view->output))
 		return;
 	if (view == cow_wm.focused_view && cow_view_focusable(view))
-		cow_wm.pending_focus = view;
+		cow_wm_request_focus(view);
 	if (warp)
 		cow_view_warp_to(view);
 }

@@ -809,7 +809,7 @@ cow_container_pane_visible(struct cow_container *c,
 				bool focused = focus && cow_view_pane(focus) == pane;
 				cow_container_activate(c, other->active);
 				if (!focused)
-					cow_wm.pending_focus = pending;
+					cow_wm_request_focus(pending);
 				break;
 			}
 		}
@@ -817,7 +817,7 @@ cow_container_pane_visible(struct cow_container *c,
 	if (!visible && c->attached) {
 		struct cow_view *focus = cow_wm_effective_focus();
 		if (focus && cow_view_pane(focus) == pane)
-			cow_wm.pending_focus = c->frame_view;
+			cow_wm_request_focus(c->frame_view);
 	}
 	cow_stack_mark_dirty();
 	if (c->frame_view)
@@ -1992,7 +1992,7 @@ cow_container_attach(struct cow_view *host, struct cow_view *view,
 	cow_container_attachment_sync(c);
 	container_apply_layout(c);
 	if (!visible && cow_wm_effective_focus() == pane->active->view)
-		cow_wm.pending_focus = host;
+		cow_wm_request_focus(host);
 	cow_stack_mark_dirty();
 	cow_update_request(COW_UPDATE_MANAGE | COW_UPDATE_STATUS);
 	return true;
@@ -2300,9 +2300,9 @@ cow_container_activate(struct cow_container *c,
 			cow_view_layout_icons_on_output(nv->output);
 	} else {
 		struct cow_container *child = cow_container_window_owner(nv);
-		cow_wm.pending_focus	    = child && child->active ?
+		cow_wm_request_focus(child && child->active ?
 			   child->active->view :
-			   nv;
+			   nv);
 	}
 	cow_update_request(COW_UPDATE_MANAGE);
 }

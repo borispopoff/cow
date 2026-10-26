@@ -320,8 +320,7 @@ select_window(const char *id, bool warp, struct cmd_q *cmdq)
 	if (view->container_member != NULL)
 		cow_container_activate(view->container_member->container,
 		    view->container_member);
-	cow_wm.pending_focus = view;
-	cow_update_request(COW_UPDATE_MANAGE);
+	cow_wm_request_focus(view);
 	if (warp)
 		cow_view_warp_to_focused();
 	return (true);

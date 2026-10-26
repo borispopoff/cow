@@ -252,6 +252,8 @@ struct cow_wl_output_entry {
 extern struct cow_wm cow_wm;
 
 /* Focus requested by CoW, or compositor-confirmed focus when none is pending. */
+/* NULL cancels pending intent; seat-committed focus is unchanged. */
+void cow_wm_request_focus(struct cow_view *);
 struct cow_view *cow_wm_effective_focus(void);
 
 /*

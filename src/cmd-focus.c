@@ -277,8 +277,7 @@ cmd_focus_exec(struct cmd *self, struct cmd_q *cmdq)
 			cow_view_reveal_location(view);
 			if (cow_view_is_iconified(view))
 				cow_view_deiconify(view);
-			cow_wm.pending_focus = view;
-			cow_update_request(COW_UPDATE_MANAGE);
+			cow_wm_request_focus(view);
 		}
 	}
 	if (do_warp) {
@@ -291,8 +290,7 @@ cmd_focus_exec(struct cmd *self, struct cmd_q *cmdq)
 static void
 defer_focus(struct cow_view *view)
 {
-	cow_wm.pending_focus = view;
-	cow_update_request(COW_UPDATE_MANAGE);
+	cow_wm_request_focus(view);
 }
 
 /*
