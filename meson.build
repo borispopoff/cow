@@ -28,7 +28,6 @@ srcs = [
     'src/alias.c',
     'src/focus-history.c',
     'src/app_icon.c',
-    'src/icon_lookup.c',
     'src/arguments.c',
     'src/border.c',
     'src/cmd-alias.c',
@@ -78,7 +77,6 @@ srcs = [
     'src/dsl-eval.c',
     'src/state-snapshot.c',
     'src/state-value.c',
-    'src/colour.c',
     'src/command.c',
     'src/config-serialize.c',
     'src/config.c',
@@ -100,19 +98,14 @@ srcs = [
     'src/notification.c',
     'src/cmd-notify.c',
     'src/gradient.c',
-    'src/image.c',
-    'src/image_cache.c',
     'src/icon_placement.c',
     'src/ipc.c',
-    'src/json_util.c',
     'src/keyboard_layout.c',
     'src/keybinding.c',
     'src/layer_shell.c',
     'src/main.c',
-    'src/memory.c',
     'src/module_protocol.c',
     'src/output.c',
-    'src/output_selector.c',
     'src/options-table.c',
     'src/pan_frames.c',
     'src/placement.c',
@@ -123,18 +116,13 @@ srcs = [
     'src/selection.c',
     'src/seat.c',
     'src/shm.c',
-    'src/shm_buffer.c',
-    'src/shm_util.c',
     'src/stack.c',
     'src/state.c',
     'src/status.c',
     'src/style.c',
-    'src/text.c',
     'src/titlebar.c',
     'src/frame.c',
     'src/update.c',
-    'src/util.c',
-    'src/vector.c',
     'src/view.c',
     'src/container.c',
     'src/container_state.c',
@@ -142,10 +130,7 @@ srcs = [
     'src/container_layout.c',
     'src/virtual_keyboard.c',
     'src/wm.c',
-    'src/wayland_events.c',
-    'src/xpm.c',
     'vendor/cow_log.c',
-    'vendor/cJSON.c',
 ]
 
 prefix     = get_option('prefix')
@@ -377,8 +362,78 @@ include_dirs = [
     include_directories('vendor'),
 ]
 
+# Internal support targets share compilation without exposing an installed ABI.
+# Keep neutral records/transport independent of graphical and event libraries.
+support_base = static_library('cow-support-base',
+    'src/memory.c',
+    'src/util.c',
+    'src/json_util.c',
+    'src/module_config.c',
+    'src/module_output.c',
+    'src/output_selector.c',
+    'src/module_window.c',
+    'src/colour.c',
+    'src/module_theme.c',
+    'src/module_snapshot.c',
+    'src/vector.c',
+    'src/icon_lookup.c',
+    'vendor/cJSON.c',
+    include_directories: include_dirs,
+    dependencies: [libbsd, m_dep],
+)
+support_base_dep = declare_dependency(link_with: support_base,
+    dependencies: [libbsd, m_dep])
+
+support_transport = static_library('cow-support-transport',
+    'src/module.c',
+    include_directories: include_dirs,
+    dependencies: support_base_dep,
+)
+support_transport_dep = declare_dependency(link_with: support_transport,
+    dependencies: support_base_dep)
+
+support_events = static_library('cow-support-events',
+    'src/module_client.c',
+    'src/module_status.c',
+    'src/wayland_events.c',
+    include_directories: include_dirs,
+    dependencies: [support_transport_dep, libevent, wayland_client],
+)
+support_events_dep = declare_dependency(link_with: support_events,
+    dependencies: [support_transport_dep, libevent, wayland_client])
+
+support_graphics = static_library('cow-support-graphics',
+    'src/shm_buffer.c',
+    'src/shm_util.c',
+    'src/text.c',
+    'src/module_draw.c',
+    'src/image.c',
+    'src/image_cache.c',
+    'src/xpm.c',
+    include_directories: include_dirs,
+    dependencies: [support_base_dep, wayland_client, pangocairo, cairo],
+)
+support_graphics_dep = declare_dependency(link_with: support_graphics,
+    dependencies: [support_base_dep, wayland_client, pangocairo, cairo])
+
+all_deps += [support_base_dep, support_graphics_dep, support_events_dep]
+
+wm_protocols = static_library('cow-protocols',
+    generated + [dsl_parser_gen, dsl_lexer_gen],
+    include_directories: include_dirs,
+    dependencies: all_deps,
+)
+# Linking the protocol library does not order test compilation after header
+# generation. Add headers as sources without compiling protocol code twice.
+wm_generated_headers = [dsl_parser_gen[1], dsl_lexer_gen[1]]
+foreach source : generated
+    if source.full_path().endswith('.h')
+        wm_generated_headers += source
+    endif
+endforeach
 cow = executable('cow',
-    srcs + generated + [dsl_parser_gen, dsl_lexer_gen],
+    srcs + wm_generated_headers,
+    link_with: wm_protocols,
     include_directories: include_dirs,
     dependencies: all_deps,
     install: true,
@@ -394,19 +449,6 @@ wm_test_sources = []
 foreach source : srcs
     if source != 'src/main.c'
         wm_test_sources += source
-    endif
-endforeach
-wm_test_protocols = static_library('wm-test-protocols',
-    generated + [dsl_parser_gen, dsl_lexer_gen],
-    include_directories: include_dirs,
-    dependencies: all_deps,
-)
-# Linking the protocol library does not order test compilation after header
-# generation. Add headers as sources without compiling protocol code twice.
-wm_test_headers = [dsl_parser_gen[1], dsl_lexer_gen[1]]
-foreach source : generated
-    if source.full_path().endswith('.h')
-        wm_test_headers += source
     endif
 endforeach
 # Private-helper tests include one implementation directly; omit its object.
@@ -442,9 +484,9 @@ foreach name, replacement : {
     endforeach
     runner = executable('test-' + name,
         'tests/' + name + '.c',
-        wm_test_headers,
+        wm_generated_headers,
         objects: cow.extract_objects(test_sources),
-        link_with: wm_test_protocols,
+        link_with: wm_protocols,
         include_directories: include_dirs,
         dependencies: all_deps,
     )
@@ -458,8 +500,6 @@ endforeach
 
 xpm_test = executable('test-xpm',
     'tests/test_xpm.c',
-    'src/xpm.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -473,9 +513,7 @@ test('xpm', xpm_test,
 executable('moocow',
     'src/moocow.c',
     'src/cmd-scan.c',
-    'src/module.c',
-    'src/util.c',
-    'vendor/cJSON.c',
+    dependencies: [support_base_dep, support_transport_dep],
     include_directories: include_dirs,
     install: true,
 )
@@ -483,9 +521,8 @@ executable('moocow',
 module_transport_test = executable('test-module-transport',
     'tests/module-transport.c',
     'src/module.c',
-    'src/util.c',
-    'vendor/cJSON.c',
     c_args: ['-DCOW_MODULE_TIMEOUT_MS=200', '-DCOW_MODULE_RESPONSE_MAX=4096'],
+    dependencies: [support_base_dep],
     include_directories: include_dirs,
 )
 test('module-transport', module_transport_test)
@@ -494,18 +531,15 @@ module_client_test = executable('test-module-client',
     'tests/module-client.c',
     'src/module_client.c',
     'src/module.c',
-    'src/util.c',
-    'vendor/cJSON.c',
     c_args: ['-DCOW_MODULE_TIMEOUT_MS=200'],
     include_directories: include_dirs,
-    dependencies: libevent,
+    dependencies: [libevent, support_base_dep],
 )
 test('module-client', module_client_test)
 
 icon_placement_test = executable('test-icon-placement',
     'tests/icon-placement.c',
     'src/icon_placement.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -513,17 +547,14 @@ test('icon-placement', icon_placement_test)
 
 icon_lookup_test = executable('test-icon-lookup',
     'tests/icon-lookup.c',
-    'src/icon_lookup.c',
-    'src/memory.c',
     include_directories: include_dirs,
-    dependencies: [libbsd],
+    dependencies: [libbsd, support_base_dep],
 )
 test('icon-lookup', icon_lookup_test)
 
 selection_test = executable('test-selection',
     'tests/selection.c',
     'src/selection.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -531,7 +562,6 @@ test('selection', selection_test)
 
 command_quote_test = executable('test-command-quote',
     'tests/command-quote.c',
-    'src/util.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -541,7 +571,6 @@ command_parse_test = executable('test-command-parse',
     'tests/command-parse.c',
     'src/cmd-string.c',
     'src/cmd-scan.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -551,7 +580,6 @@ dsl_parse_test = executable('test-dsl-parse',
     'tests/dsl-parse.c',
     'src/dsl-ast.c',
     'src/dsl-parse.c',
-    'src/memory.c',
     dsl_parser_gen,
     dsl_lexer_gen,
     include_directories: include_dirs,
@@ -561,8 +589,6 @@ test('dsl-parse', dsl_parse_test)
 
 colour_test = executable('test-colour',
     'tests/colour.c',
-    'src/colour.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -570,7 +596,6 @@ test('colour', colour_test)
 
 text_test = executable('test-text',
     'tests/text.c',
-    'src/text.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -579,7 +604,6 @@ test('text', text_test)
 placement_test = executable('test-placement',
     'tests/placement.c',
     'src/placement.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -588,7 +612,6 @@ test('placement', placement_test)
 config_types_test = executable('test-config-types',
     'tests/config-types.c',
     'src/config_types.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -605,7 +628,6 @@ test('options-table', options_table_test)
 cow_box_test = executable('test-cow-box',
     'tests/cow-box.c',
     'src/cow_box.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -623,7 +645,6 @@ update_test = executable('test-update',
     'tests/update.c',
     'src/update.c',
     'src/diagnostics.c',
-    'vendor/cJSON.c',
     'vendor/cow_log.c',
     include_directories: include_dirs,
     dependencies: all_deps,
@@ -633,7 +654,6 @@ test('update', update_test)
 diagnostics_test = executable('test-diagnostics',
     'tests/diagnostics.c',
     'src/diagnostics.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -650,9 +670,6 @@ test('cowdiag-proc', cowdiag_proc_test)
 
 output_selector_test = executable('test-output-selector',
     'tests/output-selector.c',
-    'src/module_output.c',
-    'src/output_selector.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -660,10 +677,6 @@ test('output-selector', output_selector_test)
 
 module_theme_test = executable('test-module-theme',
     'tests/module-theme.c',
-    'src/module_theme.c',
-    'src/colour.c',
-    'src/memory.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -671,13 +684,6 @@ test('module-theme', module_theme_test)
 
 module_snapshot_test = executable('test-module-snapshot',
     'tests/module-snapshot.c',
-    'src/module_snapshot.c',
-    'src/module_theme.c',
-    'src/json_util.c',
-    'src/module_window.c',
-    'src/colour.c',
-    'src/memory.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -685,9 +691,6 @@ test('module-snapshot', module_snapshot_test)
 
 module_draw_test = executable('test-module-draw',
     'tests/module-draw.c',
-    'src/module_draw.c',
-    'src/colour.c',
-    'src/memory.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -695,12 +698,6 @@ test('module-draw', module_draw_test)
 
 shared_utils_test = executable('test-shared-utils',
     'tests/shared-utils.c',
-    'src/module_config.c',
-    'src/util.c',
-    'src/json_util.c',
-    'src/module_window.c',
-    'src/shm_util.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -708,7 +705,6 @@ test('shared-utils', shared_utils_test)
 
 shm_buffer_test = executable('test-shm-buffer',
     'tests/shm-buffer.c',
-    'src/shm_util.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -716,17 +712,14 @@ test('shm-buffer', shm_buffer_test)
 
 wayland_events_test = executable('test-wayland-events',
     'tests/wayland-events.c',
-    'src/wayland_events.c',
     include_directories: include_dirs,
-    dependencies: [libevent, wayland_client],
+    dependencies: support_events_dep,
 )
 test('wayland-events', wayland_events_test)
 
 module_window_test = executable('test-module-window',
     'tests/module-window.c',
-    'src/module_window.c',
-    'src/json_util.c',
-    'vendor/cJSON.c',
+    dependencies: [support_base_dep],
     include_directories: include_dirs,
 )
 test('module-window', module_window_test)
@@ -734,8 +727,6 @@ test('module-window', module_window_test)
 state_value_test = executable('test-state-value',
     'tests/state-value.c',
     'src/state-value.c',
-    'src/memory.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
@@ -745,22 +736,13 @@ config_serialize_test = executable('test-config-serialize',
     'tests/config-serialize.c',
     'src/config-serialize.c',
     'src/state-value.c',
-    'src/util.c',
-    'src/memory.c',
-    'vendor/cJSON.c',
     include_directories: include_dirs,
     dependencies: all_deps,
 )
 test('config-serialize', config_serialize_test)
 
 subdir('cowbar')
-subdir('modules/cowclock')
-subdir('modules/cowdiag')
-subdir('modules/cowbuttons')
-subdir('modules/cowident')
-subdir('modules/cowiconman')
-subdir('modules/cowpager')
-subdir('modules/cowrearrange')
+subdir('modules')
 
 subdir('cow-appmenu')
 

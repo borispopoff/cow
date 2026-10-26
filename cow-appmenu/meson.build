@@ -10,12 +10,8 @@ if appmenu_xml.found()
         'src/appmenu-launch.c',
         'src/appmenu-output.c',
         'src/appmenu-xml.c',
-        '../src/icon_lookup.c',
-        '../src/memory.c',
-        '../src/util.c',
-        '../vendor/cJSON.c',
         include_directories: include_dirs,
-        dependencies: [libbsd, appmenu_xml],
+        dependencies: [libbsd, appmenu_xml, support_base_dep],
         install: true,
     )
     test('application-catalogue', find_program('../tests/application-catalogue.sh'),

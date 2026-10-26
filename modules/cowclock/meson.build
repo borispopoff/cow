@@ -1,33 +1,10 @@
 # cowclock -- xarclock-inspired analogue clock for cow.
 
-clock_generated = wl_mod.scan_xml(
-    wl_proto_dir / 'stable/xdg-shell/xdg-shell.xml',
-)
 
-clock_deps = [
-    dependency('wayland-client'),
-    dependency('cairo'),
-    dependency('pangocairo'),
-    dependency('libevent'),
-    m_dep,
-]
+clock_deps = [support_graphics_dep, support_events_dep, module_protocol_dep]
 
 executable('cowclock',
-    ['src/cowclock.c'] + clock_generated,
-    '../../src/colour.c',
-    '../../src/memory.c',
-    '../../src/module.c',
-    '../../src/module_status.c',
-    '../../src/module_client.c',
-    '../../src/module_config.c',
-    '../../src/module_draw.c',
-    '../../src/shm_buffer.c',
-    '../../src/wayland_events.c',
-    '../../src/module_theme.c',
-    '../../src/shm_util.c',
-    '../../src/text.c',
-    '../../src/util.c',
-    '../../vendor/cJSON.c',
+    ['src/cowclock.c'],
     include_directories: [
         include_directories('../..'),
         include_directories('../../include'),

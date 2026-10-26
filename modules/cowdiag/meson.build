@@ -4,17 +4,15 @@ if cowdiag_ncurses.found()
     executable('cowdiag',
         'src/cowdiag.c',
         'src/proc.c',
-        '../../src/module.c',
         '../../src/module_protocol.c',
-        '../../src/util.c',
-        '../../vendor/cJSON.c',
         include_directories: [
             include_directories('../..'),
             include_directories('.'),
             include_directories('../../include'),
             include_directories('../../vendor'),
         ],
-        dependencies: [cowdiag_ncurses, dependency('wayland-client')],
+        dependencies: [cowdiag_ncurses, dependency('wayland-client'),
+            support_transport_dep],
         install: true,
     )
 else
