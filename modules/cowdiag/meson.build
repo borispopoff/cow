@@ -12,7 +12,7 @@ if cowdiag_ncurses.found()
             include_directories('../../vendor'),
         ],
         dependencies: [cowdiag_ncurses, dependency('wayland-client'),
-            support_transport_dep],
+            support_events_dep],
         install: true,
     )
 else

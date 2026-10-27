@@ -59,6 +59,7 @@
 #include "cow/shm_buffer.h"
 #include "cow/wayland_events.h"
 #include "cow/module_snapshot.h"
+#include "pager-geometry.h"
 #include "cow/module_status.h"
 #include "cow/module_client.h"
 #include "xdg-shell-client-protocol.h"
@@ -75,12 +76,7 @@ typedef struct cow_module_window_state pwin_t;
 typedef struct cow_module_desk pdesk_t;
 typedef struct cow_module_output_state pout_t;
 
-typedef struct {
-	int x, y, w, h;
-	int page_cols, page_rows;
-	int tracked;
-	const pout_t *tracked_output;
-} canvas_t;
+
 
 typedef struct cow_module_snapshot state_t;
 
@@ -872,44 +868,6 @@ canvas_from_outputs(const state_t *st, canvas_t *cv)
 	return 1;
 }
 
-static int
-output_in_canvas(const canvas_t *cv, const pout_t *out)
-{
-	if (cv->tracked_output != NULL && out != cv->tracked_output)
-		return 0;
-	return out != NULL;
-}
-
-/*
- * Convert an output-local virtual-desktop coordinate to the combined
- * output canvas. Each virtual page repeats the complete output layout;
- * coordinates within a page retain their owning output's offset.
- */
-static double
-canvas_page_axis(int position, int output_size, int canvas_size,
-    int output_offset)
-{
-	if (output_size < 1)
-		output_size = 1;
-	double page = floor((double)position / output_size);
-	double local = position - page * output_size;
-	return page * canvas_size + output_offset + local;
-}
-
-static double
-canvas_page_x(const canvas_t *cv, const pout_t *out, int vx)
-{
-	return canvas_page_axis(vx, out->output_w, cv->w,
-	    out->x - cv->x);
-}
-
-static double
-canvas_page_y(const canvas_t *cv, const pout_t *out, int vy)
-{
-	return canvas_page_axis(vy, out->output_h, cv->h,
-	    out->y - cv->y);
-}
-
 static const pout_t *
 output_at_canvas_point(const state_t *st, const canvas_t *cv, double x,
     double y)
@@ -1445,38 +1403,11 @@ draw_desk_pages(cairo_t *cr, const state_t *st, __unused const layout_t *L,
 			continue;
 
 		const pout_t *wo = output_for_window(st, w);
-		if (!output_in_canvas(cv, wo))
+		struct pager_rect rect;
+		if (!pager_window_rect(cv, wo, w, pcols, prows,
+		    sx, sy, sw, sh, &rect))
 			continue;
-		int wow		 = (wo && wo->output_w > 0) ? wo->output_w : 1;
-		int woh		 = (wo && wo->output_h > 0) ? wo->output_h : 1;
-		if (wow <= 0 || woh <= 0)
-			continue;
-		int desk_w = pcols * wow;
-		int desk_h = prows * woh;
-		int vx = w->iconified ? w->icon_vx : w->vx;
-		int vy = w->iconified ? w->icon_vy : w->vy;
-		int width = w->iconified ? w->icon_w : w->w;
-		int height = w->iconified ? w->icon_w : w->h;
-		if (vx < 0 || vx >= desk_w)
-			continue;
-		if (vy < 0 || vy >= desk_h)
-			continue;
-
-		double wx = sx + (canvas_page_x(cv, wo, vx) / cv->w) * cw;
-		double wy = sy + (canvas_page_y(cv, wo, vy) / cv->h) * ch;
-		double ww = ((double)width / wow) *
-		    (cw * wo->output_w / cv->w);
-		double wh = ((double)height / woh) *
-		    (ch * wo->output_h / cv->h);
-
-		if (ww < 3)
-			ww = 3;
-		if (wh < 3)
-			wh = 3;
-		if (wx + ww > sx + sw)
-			ww = sx + sw - wx;
-		if (wy + wh > sy + sh)
-			wh = sy + sh - wy;
+		double wx = rect.x, wy = rect.y, ww = rect.w, wh = rect.h;
 
 		double r, g, b, a = 1.0;
 		if (foc) {
@@ -2174,8 +2105,6 @@ hit_test_window(const state_t *st, double x, double y,
 	if (sw <= 0 || sh <= 0)
 		return NULL;
 
-	double cell_w = (double)sw / pcols;
-	double cell_h = (double)sh / prows;
 
 	/*
 	 * Collect every window whose thumbnail rect contains the
@@ -2200,35 +2129,14 @@ hit_test_window(const state_t *st, double x, double y,
 			continue;
 
 		const pout_t *wo = output_for_window(st, w);
-		if (!output_in_canvas(&cv, wo))
+		struct pager_rect rect;
+		if (!pager_window_rect(&cv, wo, w, pcols, prows,
+		    sx, sy, sw, sh, &rect))
 			continue;
-		int wow		 = (wo && wo->output_w > 0) ? wo->output_w : 1;
-		int woh		 = (wo && wo->output_h > 0) ? wo->output_h : 1;
-		if (wow <= 0 || woh <= 0)
-			continue;
-		int desk_w = pcols * wow;
-		int desk_h = prows * woh;
-		int vx = w->iconified ? w->icon_vx : w->vx;
-		int vy = w->iconified ? w->icon_vy : w->vy;
-		int width = w->iconified ? w->icon_w : w->w;
-		int height = w->iconified ? w->icon_w : w->h;
-		if (vx < 0 || vx >= desk_w)
-			continue;
-		if (vy < 0 || vy >= desk_h)
-			continue;
-
-		double wx_ = sx + (canvas_page_x(&cv, wo, vx) / cv.w) * cell_w;
-		double wy_ = sy + (canvas_page_y(&cv, wo, vy) / cv.h) * cell_h;
-		double ww = ((double)width / wow) *
-		    (cell_w * wo->output_w / cv.w);
-		double wh = ((double)height / woh) *
-		    (cell_h * wo->output_h / cv.h);
-		if (ww < 3)
-			ww = 3;
-		if (wh < 3)
-			wh = 3;
+		double wx_ = rect.x, wy_ = rect.y, ww = rect.w, wh = rect.h;
 		if (w->iconified) {
-			double size = cfg.window_icons ? cfg.window_icon_size : 7;
+			double size = cfg.window_icons && w->icon[0] != '\0' ?
+			    cfg.window_icon_size : 7;
 			wx_ += (ww - size) / 2.0;
 			wy_ += (wh - size) / 2.0;
 			ww = size;
@@ -2239,7 +2147,11 @@ hit_test_window(const state_t *st, double x, double y,
 			    "cowpager:   win id=%s desk=%d out=%s vx=%d "
 			    "vy=%d w=%d h=%d -> rect [%.0f,%.0f %.0fx%.0f] "
 			    "click=(%.0f,%.0f)\n",
-			    w->id, w->desk, w->output, vx, vy, width, height,
+			    w->id, w->desk, w->output,
+			    w->iconified ? w->icon_vx : w->vx,
+			    w->iconified ? w->icon_vy : w->vy,
+			    w->iconified ? w->icon_w : w->w,
+			    w->iconified ? w->icon_w : w->h,
 			    wx_, wy_, ww, wh, x, y);
 		}
 		if (x >= wx_ && x < wx_ + ww && y >= wy_ && y < wy_ + wh) {

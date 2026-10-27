@@ -43,6 +43,7 @@
 #include "cow/shm_buffer.h"
 #include "cow/wayland_events.h"
 #include "cow/module_snapshot.h"
+#include "iconman-model.h"
 #include "cow/module_status.h"
 #include "cow/module_client.h"
 #include "cow/text.h"
@@ -66,32 +67,10 @@
 #define BTN_LEFT 0x110
 #define BTN_MIDDLE 0x112
 
-enum filter_value {
-	FILTER_ANY,
-	FILTER_CURRENT,
-	FILTER_EXPLICIT,
-	FILTER_SELF,
-};
-
-enum sort_mode {
-	SORT_TITLE,
-	SORT_APP,
-	SORT_ID,
-	SORT_NONE,
-};
-
 enum anchor_mode {
 	ANCHOR_NONE,
 	ANCHOR_TOP,
 	ANCHOR_BOTTOM,
-};
-
-enum group_mode {
-	GROUP_NONE,
-	GROUP_APP,
-	GROUP_TITLE,
-	GROUP_OUTPUT,
-	GROUP_DESK,
 };
 
 enum button_relief_mode {
@@ -99,12 +78,6 @@ enum button_relief_mode {
 	BUTTON_RELIEF_RAISED,
 	BUTTON_RELIEF_SUNKEN,
 	BUTTON_RELIEF_FLAT,
-};
-
-enum match_field {
-	MATCH_TITLE,
-	MATCH_APP,
-	MATCH_ID,
 };
 
 enum palette_slot {
@@ -118,12 +91,6 @@ enum palette_slot {
 	PALETTE_COUNT,
 };
 
-struct match_rule {
-	enum match_field field;
-	int		 negate;
-	char		 value[MAX_NAME];
-};
-
 struct iconman_selection {
 	char *name;
 	bool  seen;
@@ -133,10 +100,6 @@ struct iconman_load_ctx {
 	int depth;
 	bool in_selected_iconman;
 };
-
-typedef struct cow_module_output_state output_t;
-typedef struct cow_module_window_state win_t;
-typedef struct cow_module_snapshot state_t;
 
 struct palette {
 	float background[4];
@@ -830,22 +793,6 @@ build_instance_title(void)
 		    (long)getpid());
 }
 
-static int
-contains_fold(const char *haystack, const char *needle)
-{
-	size_t nlen;
-
-	if (haystack == NULL)
-		haystack = "";
-	if (needle == NULL || *needle == '\0')
-		return 1;
-	nlen = strlen(needle);
-	for (const char *p = haystack; *p != '\0'; p++)
-		if (strncasecmp(p, needle, nlen) == 0)
-			return 1;
-	return 0;
-}
-
 static struct tracked_output *
 tracked_for_wl(const struct wl_output *wo)
 {
@@ -862,26 +809,6 @@ self_output_name(void)
 		if (tracked[i]->on_surface && tracked[i]->name[0] != '\0')
 			return tracked[i]->name;
 	return NULL;
-}
-
-static const output_t *
-state_output_by_name(const state_t *st, const char *name)
-{
-	if (name == NULL || name[0] == '\0')
-		return NULL;
-	for (size_t i = 0; i < st->n_outs; i++)
-		if (strcmp(st->outs[i].name, name) == 0)
-			return &st->outs[i];
-	return NULL;
-}
-
-static const output_t *
-state_current_output(const state_t *st)
-{
-	for (size_t i = 0; i < st->n_outs; i++)
-		if (st->outs[i].current)
-			return &st->outs[i];
-	return st->n_outs > 0 ? &st->outs[0] : NULL;
 }
 
 static const output_t *
@@ -929,143 +856,22 @@ sizing_output(const state_t *st)
 	return state_current_output(st);
 }
 
-static int
-window_on_page(const win_t *w, const output_t *o, int px, int py)
-{
-	int ow = o->output_w > 0 ? o->output_w : 1;
-	int oh = o->output_h > 0 ? o->output_h : 1;
-	int vx = px * ow;
-	int vy = py * oh;
-
-	if (w->vx + w->w <= vx || w->vx >= vx + ow)
-		return 0;
-	if (w->vy + w->h <= vy || w->vy >= vy + oh)
-		return 0;
-	return 1;
-}
-
-static int
-window_matches(const state_t *st, const win_t *w)
-{
-	const output_t *out = selected_output(st);
-
-	if (!show_self && strcmp(w->app_id, PROG) == 0)
-		return 0;
-
-	if (output_filter != FILTER_ANY) {
-		if (out == NULL || strcmp(w->output, out->name) != 0)
-			return 0;
-	}
-
-	if (desk_filter == FILTER_CURRENT) {
-		const output_t *ref = out != NULL ? out :
-		    state_current_output(st);
-		if (ref == NULL || w->desk != ref->current_desk)
-			return 0;
-	} else if (desk_filter == FILTER_EXPLICIT && w->desk != desk_arg)
-		return 0;
-
-	if (page_filter != FILTER_ANY) {
-		const output_t *ref = out != NULL ? out :
-		    state_output_by_name(st, w->output);
-		int px = page_x_arg, py = page_y_arg;
-		if (ref == NULL)
-			return 0;
-		if (page_filter == FILTER_CURRENT) {
-			if (ref->output_w <= 0 || ref->output_h <= 0)
-				return 0;
-			px = ref->page_vx / ref->output_w;
-			py = ref->page_vy / ref->output_h;
-		}
-		if (!window_on_page(w, ref, px, py))
-			return 0;
-	}
-
-	for (int i = 0; i < n_matches; i++) {
-		const char *value;
-		int	    matched;
-
-		switch (matches[i].field) {
-		case MATCH_TITLE:
-			value = w->title;
-			break;
-		case MATCH_APP:
-			value = w->app_id;
-			break;
-		case MATCH_ID:
-			value = w->id;
-			break;
-		default:
-			value = "";
-			break;
-		}
-		matched = contains_fold(value, matches[i].value);
-		if (matches[i].negate)
-			matched = !matched;
-		if (!matched)
-			return 0;
-	}
-
-	return 1;
-}
-
 static const char *
-sort_key(const win_t *w)
+group_key(const win_t *w, char *buf, size_t size)
 {
-	if (sort_mode == SORT_APP)
-		return w->app_id;
-	if (sort_mode == SORT_ID)
-		return w->id;
-	return w->title[0] != '\0' ? w->title : w->app_id;
+	return iconman_group_key(w, buf, size, group_mode);
 }
 
 static int
 win_cmp(const void *a, const void *b)
 {
-	const win_t *wa = a;
-	const win_t *wb = b;
-	int		  c;
-
-	if (sort_mode == SORT_NONE)
-		return 0;
-	c = strcasecmp(sort_key(wa), sort_key(wb));
-	if (c != 0)
-		return c;
-	return strcmp(wa->id, wb->id);
+	return iconman_compare(a, b, sort_mode);
 }
 
 static int
 win_group_cmp(const void *a, const void *b)
 {
-	const win_t *wa = a;
-	const win_t *wb = b;
-	char		  abuf[32], bbuf[32];
-	int		  c;
-
-	c = strcasecmp(group_key(wa, abuf, sizeof abuf),
-	    group_key(wb, bbuf, sizeof bbuf));
-	if (c != 0)
-		return c;
-	return win_cmp(a, b);
-}
-
-static const char *
-group_key(const win_t *w, char *buf, size_t bufsz)
-{
-	switch (group_mode) {
-	case GROUP_APP:
-		return w->app_id[0] != '\0' ? w->app_id : "(no app)";
-	case GROUP_TITLE:
-		return w->title[0] != '\0' ? w->title : "(untitled)";
-	case GROUP_OUTPUT:
-		return w->output[0] != '\0' ? w->output : "(no output)";
-	case GROUP_DESK:
-		snprintf(buf, bufsz, "desk %d", w->desk);
-		return buf;
-	case GROUP_NONE:
-		break;
-	}
-	return w->id;
+	return iconman_group_compare(a, b, sort_mode, group_mode);
 }
 
 static int
@@ -1270,8 +1076,15 @@ collect_rows(const state_t *st, int *column_major)
 		rows = NULL;
 		return;
 	}
+	const struct iconman_filter filter = {
+		.output_filter = output_filter, .desk_filter = desk_filter,
+		.page_filter = page_filter, .output = selected_output(st),
+		.show_self = show_self, .desk_arg = desk_arg,
+		.page_x_arg = page_x_arg, .page_y_arg = page_y_arg,
+		.matches = matches, .n_matches = n_matches,
+	};
 	for (size_t i = 0; i < st->n_wins; i++) {
-		if (!window_matches(st, &st->wins[i]))
+		if (!iconman_window_matches(st, &st->wins[i], &filter))
 			continue;
 		group_wins[n_group_wins++] = st->wins[i];
 	}

@@ -11,14 +11,14 @@ pager_include_dirs = [
 ]
 
 cowpager = executable('cowpager',
-    ['src/cowpager.c'],
+    ['src/cowpager.c', 'src/pager-geometry.c'],
     include_directories: pager_include_dirs,
     dependencies: pager_deps,
     install: true,
 )
 
 pager_test = executable('test-cowpager',
-    ['../../tests/cowpager.c'],
+    ['../../tests/cowpager.c', 'src/pager-geometry.c'],
     include_directories: pager_include_dirs,
     dependencies: pager_deps,
 )

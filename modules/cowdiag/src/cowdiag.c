@@ -16,7 +16,7 @@
 #include <cJSON.h>
 #include <curses.h>
 #include <errno.h>
-#include <fcntl.h>
+#include <event2/event.h>
 #include <locale.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -24,13 +24,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
 
 #include "cow/compat.h"
 #include "cow/module.h"
+#include "cow/module_client.h"
 #include "cow/module_status.h"
 #include "cow/util.h"
 
@@ -87,10 +87,10 @@ struct rates {
 };
 
 struct app {
-	int status_fd;
-	char *status_buf;
-	size_t status_len;
-	size_t status_capacity;
+	struct event_base *base;
+	struct cow_module_client commands;
+	struct cow_module_status_stream stream;
+	bool sample_pending, redraw;
 	cJSON *status;
 	cJSON *diag;
 	struct process_sample cow;
@@ -101,7 +101,6 @@ struct app {
 	struct history cow_rss;
 	struct history manage_wait;
 	struct history render_wait;
-	uint64_t last_connect_attempt_us;
 	uint64_t cow_uptime_ms;
 	uint64_t manage_wait_samples;
 	uint64_t render_wait_samples;
@@ -201,118 +200,18 @@ process_update(struct process_sample *proc, long pid, uint64_t cpu_us,
 	proc->previous_at_us = now;
 }
 
-static bool
-status_connect(struct app *app)
-{
-	int fd = cow_module_status_connect_quiet(PROG);
-	if (fd < 0)
-		return false;
-	int flags = fcntl(fd, F_GETFL, 0);
-	if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
-		close(fd);
-		return false;
-	}
-	app->status_fd = fd;
-	app->status_len = 0;
-	return true;
-}
-
 static void
-status_disconnect(struct app *app)
+status_received(const char *line, void *data)
 {
-	if (app->status_fd >= 0)
-		close(app->status_fd);
-	app->status_fd = -1;
-	app->status_len = 0;
-}
-
-static void
-status_parse_lines(struct app *app)
-{
-	for (;;) {
-		char *newline = memchr(app->status_buf, '\n', app->status_len);
-		if (newline == NULL)
-			break;
-		size_t len = (size_t)(newline - app->status_buf);
-		app->status_buf[len] = '\0';
-		cJSON *root = cJSON_Parse(app->status_buf);
-		if (root != NULL) {
-			cJSON_Delete(app->status);
-			app->status = root;
-		}
-		size_t consumed = len + 1;
-		memmove(app->status_buf, app->status_buf + consumed,
-		    app->status_len - consumed);
-		app->status_len -= consumed;
-	}
-}
-
-static void
-status_pump(struct app *app)
-{
-	if (app->status_fd < 0)
-		return;
-	for (;;) {
-		if (app->status_len >= COW_MODULE_STATUS_MAX_LINE) {
-			status_disconnect(app);
-			return;
-		}
-		if (app->status_capacity - app->status_len < 4096) {
-			size_t capacity = app->status_capacity == 0 ? 65536 :
-			    app->status_capacity * 2;
-			if (capacity > COW_MODULE_STATUS_MAX_LINE)
-				capacity = COW_MODULE_STATUS_MAX_LINE;
-			char *buf = realloc(app->status_buf, capacity);
-			if (buf == NULL) {
-				status_disconnect(app);
-				return;
-			}
-			app->status_buf = buf;
-			app->status_capacity = capacity;
-		}
-		ssize_t n = read(app->status_fd,
-		    app->status_buf + app->status_len,
-		    app->status_capacity - app->status_len);
-		if (n > 0) {
-			app->status_len += (size_t)n;
-			status_parse_lines(app);
-			continue;
-		}
-		if (n == 0) {
-			status_disconnect(app);
-			return;
-		}
-		if (errno == EINTR)
-			continue;
-		if (errno != EAGAIN && errno != EWOULDBLOCK)
-			status_disconnect(app);
+	struct app *app = data;
+	cJSON *root = cJSON_Parse(line);
+	if (!cJSON_IsObject(root)) {
+		cJSON_Delete(root);
 		return;
 	}
-}
-
-static cJSON *
-request_diagnostics(void)
-{
-	int fd = cow_module_cmd_connect_quiet(PROG);
-	if (fd < 0)
-		return NULL;
-	if (!cow_module_cmd_send(fd, "show diagnostics", true)) {
-		close(fd);
-		return NULL;
-	}
-	char *response = cow_module_read_response(fd,
-	    COW_MODULE_RESPONSE_INITIAL, true);
-	close(fd);
-	if (response == NULL)
-		return NULL;
-	cJSON *root = cJSON_Parse(response);
-	free(response);
-	if (root == NULL)
-		return NULL;
-	cJSON *data = object_item(root, "data");
-	cJSON *copy = cJSON_IsObject(data) ? cJSON_Duplicate(data, true) : NULL;
-	cJSON_Delete(root);
-	return copy;
+	cJSON_Delete(app->status);
+	app->status = root;
+	app->redraw = true;
 }
 
 static void
@@ -337,10 +236,9 @@ rates_update(struct app *app, uint64_t now)
 }
 
 static bool
-sample(struct app *app)
+sample_update(struct app *app, cJSON *diag)
 {
 	uint64_t now = mono_us();
-	cJSON *diag = request_diagnostics();
 	if (diag == NULL) {
 		app->connected = false;
 		return false;
@@ -408,6 +306,36 @@ sample(struct app *app)
 		history_add(&app->render_wait, value);
 	app->render_wait_samples = samples;
 	return true;
+}
+
+static void
+sample_received(const char *response, void *data)
+{
+	struct app *app = data;
+	cJSON *root = response ? cJSON_ParseWithOpts(response, NULL, true) : NULL;
+	cJSON *diag = NULL;
+	if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "ok")))
+		diag = cJSON_DetachItemFromObjectCaseSensitive(root, "data");
+	if (!cJSON_IsObject(diag)) {
+		cJSON_Delete(diag);
+		diag = NULL;
+	}
+	cJSON_Delete(root);
+	app->sample_pending = false;
+	(void)sample_update(app, diag);
+	app->redraw = true;
+}
+
+static bool
+sample_request(struct app *app)
+{
+	if (app->sample_pending)
+		return true;
+	app->sample_pending = cow_module_client_submit(&app->commands,
+	    "show diagnostics", sample_received, app);
+	if (!app->sample_pending)
+		app->connected = false;
+	return app->sample_pending;
 }
 
 static void
@@ -1039,23 +967,32 @@ wait_interval(unsigned milliseconds)
 		;
 }
 
+static bool
+sample_wait(struct app *app)
+{
+	if (!sample_request(app))
+		return false;
+	while (running && app->sample_pending) {
+		if (event_base_loop(app->base, EVLOOP_NONBLOCK) < 0)
+			return false;
+		if (app->sample_pending)
+			wait_interval(10);
+	}
+	return running && app->connected;
+}
+
 static int
 json_mode(struct app *app, bool watch)
 {
-	app->status_fd = -1;
-	(void)status_connect(app);
-	status_pump(app);
-	if (!sample(app))
+	if (!sample_wait(app))
 		return EXIT_FAILURE;
 	wait_interval(app->interval_ms);
-	status_pump(app);
-	if (!running || !sample(app))
+	if (!running || !sample_wait(app))
 		return EXIT_FAILURE;
 	print_json_sample(app);
 	while (watch && running) {
 		wait_interval(app->interval_ms);
-		status_pump(app);
-		(void)sample(app);
+		(void)sample_wait(app);
 		print_json_sample(app);
 	}
 	return EXIT_SUCCESS;
@@ -1091,16 +1028,15 @@ tui_mode(struct app *app)
 
 	while (running) {
 		uint64_t now = mono_us();
-		if (app->status_fd < 0 &&
-		    now - app->last_connect_attempt_us >= 1000000ULL) {
-			app->last_connect_attempt_us = now;
-			(void)status_connect(app);
-		}
-		status_pump(app);
+		(void)event_base_loop(app->base, EVLOOP_NONBLOCK);
 		if (!app->paused && now >= next_sample) {
-			(void)sample(app);
+			(void)sample_request(app);
 			next_sample = now + app->interval_ms * 1000ULL;
 			draw_dashboard(app);
+		}
+		if (app->redraw) {
+			draw_dashboard(app);
+			app->redraw = false;
 		}
 		int key = getch();
 		switch (key) {
@@ -1160,7 +1096,6 @@ int
 main(int argc, char **argv)
 {
 	struct app app = {
-		.status_fd = -1,
 		.interval_ms = 1000,
 		.river = { .pid = -1 },
 		.cow = { .pid = -1 },
@@ -1196,10 +1131,20 @@ main(int argc, char **argv)
 
 	signal(SIGINT, handle_signal);
 	signal(SIGTERM, handle_signal);
+	signal(SIGPIPE, SIG_IGN);
+	app.base = event_base_new();
+	if (!app.base)
+		return EXIT_FAILURE;
+	cow_module_client_init(&app.commands, app.base, PROG);
+	if (!cow_module_status_stream_init(&app.stream, app.base, PROG, status_received, &app)) {
+		event_base_free(app.base);
+		return EXIT_FAILURE;
+	}
 	int result = json ? json_mode(&app, watch) : tui_mode(&app);
-	status_disconnect(&app);
+	cow_module_client_fini(&app.commands);
+	cow_module_status_stream_fini(&app.stream);
+	event_base_free(app.base);
 	cJSON_Delete(app.status);
 	cJSON_Delete(app.diag);
-	free(app.status_buf);
 	return result;
 }

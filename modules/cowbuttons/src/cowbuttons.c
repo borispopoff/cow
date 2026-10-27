@@ -33,6 +33,8 @@
 #include <event2/event.h>
 #include <wayland-client.h>
 
+#include "applications.h"
+#include "script.h"
 #include "cow/compat.h"
 #include "cow/colour.h"
 #include "cow/draw.h"
@@ -272,14 +274,7 @@ struct cell {
 	char		  script[512];
 	int		  script_interval;
 	int		  script_lines;
-	int		  script_lines_read;
-	pid_t		  script_pid;
-	int		  script_fd;
-	char		  script_output[256];
-	size_t		  script_output_len;
-	bool		  script_output_done;
-	struct event	 *script_timer;
-	struct event	 *script_read_event;
+	struct button_script process;
 	enum panel_direction panel_dir;
 	int		  panel;
 	int		  target_panel;
@@ -357,7 +352,6 @@ static bool apply_cow_config(const char *);
 static char *instance_script(const char *);
 static struct panel_selection *selected_panels;
 static int	       n_selected_panels;
-static struct event_base *script_event_base;
 static struct event      *script_sigchld_event;
 static struct event      *click_timer;
 static int		 pending_click_cell = -1;
@@ -554,37 +548,6 @@ set_style_image(char **dst, const char *path)
 	free(*dst);
 	*dst = resolved;
 	return true;
-}
-
-static bool
-command_exists(const char *name)
-{
-	const char *path = getenv("PATH");
-	char *copy, *dir, *save = NULL;
-	bool found = false;
-
-	if (name == NULL || *name == '\0' || strchr(name, '/') != NULL)
-		return false;
-	if (path == NULL || *path == '\0')
-		return false;
-	copy = strdup(path);
-	if (copy == NULL)
-		return false;
-	for (dir = strtok_r(copy, ":", &save); dir != NULL;
-	    dir = strtok_r(NULL, ":", &save)) {
-		char *candidate;
-		if (*dir == '\0')
-			dir = ".";
-		if (asprintf(&candidate, "%s/%s", dir, name) < 0)
-			continue;
-		if (access(candidate, X_OK) == 0)
-			found = true;
-		free(candidate);
-		if (found)
-			break;
-	}
-	free(copy);
-	return found;
 }
 
 static bool
@@ -908,8 +871,8 @@ cell_get(int row, int col)
 	c->col = col;
 	c->panel = current_panel;
 	c->target_panel = -1;
-	c->script_pid = -1;
-	c->script_fd = -1;
+	c->process.pid = -1;
+	c->process.fd = -1;
 	if (row + 1 > cfg.rows)
 		cfg.rows = row + 1;
 	if (col + 1 > cfg.cols)
@@ -1791,125 +1754,6 @@ scan_selected_panels(const char *path)
 		return 0;
 	}
 	return 1;
-}
-
-static const char *
-application_string(const cJSON *app, const char *key)
-{
-	const cJSON *value = cJSON_GetObjectItemCaseSensitive(app, key);
-	return cJSON_IsString(value) ? value->valuestring : "";
-}
-
-static cJSON *
-application_catalogue(void)
-{
-	if (!command_exists("cow-appmenu"))
-		return NULL;
-	FILE *pipe = popen("cow-appmenu --format json", "r");
-	if (pipe == NULL)
-		return NULL;
-	char *text = NULL;
-	size_t used = 0;
-	char chunk[4096];
-	size_t n;
-	while ((n = fread(chunk, 1, sizeof(chunk), pipe)) != 0) {
-		if (used + n > COW_MODULE_STATUS_MAX_LINE)
-			break;
-		text = xrealloc(text, used + n + 1, 1);
-		memcpy(text + used, chunk, n);
-		used += n;
-		text[used] = '\0';
-	}
-	bool ok = feof(pipe) && !ferror(pipe);
-	int status = pclose(pipe);
-	cJSON *root = ok && status == 0 && text ? cJSON_Parse(text) : NULL;
-	free(text);
-	return root;
-}
-
-static bool
-application_category(const cJSON *app, const char *category)
-{
-	const char *p = application_string(app, "Categories");
-	size_t length = strlen(category);
-	while (*p) {
-		size_t n = strcspn(p, ";");
-		if (n == length && !strncmp(p, category, n))
-			return true;
-		p += n;
-		if (*p)
-			p++;
-	}
-	return false;
-}
-
-static bool
-application_usable(const cJSON *app, const char *terminal)
-{
-	return !cJSON_IsTrue(cJSON_GetObjectItem(app, "selected")) &&
-	    cJSON_IsTrue(cJSON_GetObjectItem(app, "available")) &&
-	    (!cJSON_IsTrue(cJSON_GetObjectItem(app, "Terminal")) ||
-		command_exists(terminal));
-}
-
-static char *
-application_default(const char *category)
-{
-	static const struct { const char *category, *mime; } roles[] = {
-		{"WebBrowser", "x-scheme-handler/https"},
-		{"Email", "x-scheme-handler/mailto"},
-		{"FileManager", "inode/directory"},
-		{"TextEditor", "text/plain"},
-	};
-	if (!command_exists("xdg-mime"))
-		return NULL;
-	for (size_t i = 0; i < sizeof(roles) / sizeof(roles[0]); i++) {
-		if (strcmp(category, roles[i].category))
-			continue;
-		char *command, *line = NULL;
-		size_t cap = 0;
-		/* Only fixed MIME types enter the shell command. */
-		xasprintf(&command, "xdg-mime query default %s 2>/dev/null", roles[i].mime);
-		FILE *pipe = popen(command, "r");
-		free(command);
-		if (pipe == NULL)
-			return NULL;
-		ssize_t len = getline(&line, &cap, pipe);
-		int status = pclose(pipe);
-		if (len <= 0 || status != 0) {
-			free(line);
-			return NULL;
-		}
-		line[strcspn(line, "\r\n")] = '\0';
-		return line;
-	}
-	return NULL;
-}
-
-static cJSON *
-application_select(cJSON *catalogue, const char *category,
-    const char *preferred, const char *terminal)
-{
-	cJSON *app, *best = NULL;
-	cJSON_ArrayForEach(app, cJSON_GetObjectItem(catalogue, "applications")) {
-		if (!application_usable(app, terminal))
-			continue;
-		if (preferred != NULL &&
-		    !strcmp(application_string(app, "id"), preferred))
-			return app;
-		if (category != NULL && !application_category(app, category))
-			continue;
-		/* Prefer graphical launchers, then stable name/ID order. */
-		bool console = cJSON_IsTrue(cJSON_GetObjectItem(app, "Terminal"));
-		bool best_console = best && cJSON_IsTrue(cJSON_GetObjectItem(best, "Terminal"));
-		int order = best ? strcmp(application_string(app, "Name"),
-		    application_string(best, "Name")) : -1;
-		if (best == NULL || (best_console && !console) ||
-		    (console == best_console && (order < 0 || (order == 0 &&
-			strcmp(application_string(app, "id"), application_string(best, "id")) < 0))))
-			best = app;
-	}
-	return best;
 }
 
 static bool
@@ -3239,170 +3083,41 @@ ipc_send(const char *cmd)
 }
 
 static void
-script_schedule(struct cell *c, int seconds)
-{
-	struct timeval tv = { .tv_sec = seconds };
-
-	if (c->script_timer != NULL)
-		event_add(c->script_timer, &tv);
-}
-
-static void
-script_read_output(struct cell *c)
-{
-	char buf[512];
-	ssize_t n;
-
-	while ((n = read(c->script_fd, buf, sizeof(buf))) > 0) {
-		for (ssize_t i = 0; i < n; i++) {
-			unsigned char ch = (unsigned char)buf[i];
-
-			if (c->script_output_done)
-				continue;
-			if (ch == '\n' &&
-			    ++c->script_lines_read >= c->script_lines) {
-				c->script_output_done = true;
-				continue;
-			}
-			if (ch == '\r' || ch == '\0')
-				continue;
-			if (c->script_output_len + 1 <
-			    sizeof(c->script_output)) {
-				c->script_output[c->script_output_len++] = (char)ch;
-				c->script_output[c->script_output_len] = '\0';
-			}
-		}
-	}
-	if (n == 0 && c->script_read_event != NULL)
-		event_del(c->script_read_event);
-}
-
-static void
-script_read_cb(__unused evutil_socket_t fd, __unused short events, void *data)
-{
-	script_read_output(data);
-}
-
-static void
-script_timer_cb(__unused evutil_socket_t fd, __unused short events, void *data)
-{
-	struct cell *c = data;
-	int pipefd[2];
-	pid_t pid;
-
-	if (c->script_pid > 0)
-		return;
-	if (pipe(pipefd) < 0) {
-		fprintf(stderr, "%s: script: pipe: %s\n", PROG,
-		    strerror(errno));
-		script_schedule(c, c->script_interval);
-		return;
-	}
-	pid = fork();
-	if (pid < 0) {
-		fprintf(stderr, "%s: script: fork: %s\n", PROG,
-		    strerror(errno));
-		close(pipefd[0]);
-		close(pipefd[1]);
-		script_schedule(c, c->script_interval);
-		return;
-	}
-	if (pid == 0) {
-		close(pipefd[0]);
-		setpgid(0, 0);
-		if (dup2(pipefd[1], STDOUT_FILENO) < 0)
-			_exit(127);
-		close(pipefd[1]);
-		execl("/bin/sh", "sh", "-c", c->script, (char *)NULL);
-		_exit(127);
-	}
-
-	close(pipefd[1]);
-	setpgid(pid, pid);
-	fcntl(pipefd[0], F_SETFL, O_NONBLOCK);
-	c->script_pid = pid;
-	c->script_fd = pipefd[0];
-	c->script_output[0] = '\0';
-	c->script_output_len = 0;
-	c->script_lines_read = 0;
-	c->script_output_done = false;
-	c->script_read_event = event_new(script_event_base, c->script_fd,
-	    EV_READ | EV_PERSIST, script_read_cb, c);
-	if (c->script_read_event == NULL ||
-	    event_add(c->script_read_event, NULL) < 0) {
-		fprintf(stderr, "%s: script: cannot monitor output: %s\n", PROG,
-		    c->script);
-		if (c->script_read_event != NULL) {
-			event_free(c->script_read_event);
-			c->script_read_event = NULL;
-		}
-		close(c->script_fd);
-		c->script_fd = -1;
-	}
-}
-
-static void
-script_finish(struct cell *c, int status)
-{
-	if (c->script_fd >= 0)
-		script_read_output(c);
-	if (c->script_read_event != NULL) {
-		event_free(c->script_read_event);
-		c->script_read_event = NULL;
-	}
-	if (c->script_fd >= 0) {
-		close(c->script_fd);
-		c->script_fd = -1;
-	}
-	c->script_pid = -1;
-
-	if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
-		if (strcmp(c->label, c->script_output) != 0) {
-			strlcpy(c->label, c->script_output, sizeof(c->label));
-			dirty = 1;
-			render();
-		}
-	} else if (WIFEXITED(status)) {
-		fprintf(stderr, "%s: script exited with status %d: %s\n", PROG,
-		    WEXITSTATUS(status), c->script);
-	} else if (WIFSIGNALED(status)) {
-		fprintf(stderr, "%s: script terminated by signal %d: %s\n",
-		    PROG, WTERMSIG(status), c->script);
-	}
-	script_schedule(c, c->script_interval);
-}
-
-static void
 script_sigchld_cb(__unused evutil_socket_t sig, __unused short events,
     __unused void *data)
 {
 	for (int i = 0; i < n_cells; i++) {
 		struct cell *c = &cells[i];
-		int status;
 
-		if (c->type != CELL_SCRIPT || c->script_pid <= 0)
-			continue;
-		if (waitpid(c->script_pid, &status, WNOHANG) == c->script_pid)
-			script_finish(c, status);
+		if (c->type == CELL_SCRIPT)
+			button_script_reap(&c->process);
 	}
+}
+
+static void
+script_result(const char *output, void *data)
+{
+	struct cell *c = data;
+	if (strcmp(c->label, output) == 0)
+		return;
+	strlcpy(c->label, output, sizeof(c->label));
+	dirty = 1;
+	render();
 }
 
 static bool
 script_cells_start(struct event_base *base)
 {
-	struct timeval now = { 0 };
 	bool have_scripts = false;
 
-	script_event_base = base;
 	for (int i = 0; i < n_cells; i++) {
 		struct cell *c = &cells[i];
 
 		if (c->type != CELL_SCRIPT)
 			continue;
 		have_scripts = true;
-		c->script_timer = evtimer_new(base, script_timer_cb, c);
-		if (c->script_timer == NULL ||
-		    event_add(c->script_timer, &now) < 0)
+		if (!button_script_start(&c->process, base, c->script,
+		    c->script_interval, c->script_lines, script_result, c))
 			return false;
 	}
 	if (!have_scripts)
@@ -3425,25 +3140,8 @@ script_cells_stop(void)
 
 		if (c->type != CELL_SCRIPT)
 			continue;
-		if (c->script_timer != NULL) {
-			event_free(c->script_timer);
-			c->script_timer = NULL;
-		}
-		if (c->script_read_event != NULL) {
-			event_free(c->script_read_event);
-			c->script_read_event = NULL;
-		}
-		if (c->script_fd >= 0) {
-			close(c->script_fd);
-			c->script_fd = -1;
-		}
-		if (c->script_pid > 0) {
-			kill(-c->script_pid, SIGTERM);
-			waitpid(c->script_pid, NULL, WNOHANG);
-			c->script_pid = -1;
-		}
+		button_script_stop(&c->process);
 	}
-	script_event_base = NULL;
 }
 
 

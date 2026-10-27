@@ -85,9 +85,36 @@ check_window_labels(cairo_t *cr)
 	pager_config_init(&cfg);
 }
 
+static void
+test_thumbnail_geometry(void)
+{
+	pout_t output = { .output_w = 1000, .output_h = 500 };
+	canvas_t canvas = { .w = 1000, .h = 500 };
+	pwin_t window = { .vx = 950, .vy = 450, .w = 200, .h = 100 };
+	struct pager_rect rect;
+	CHECK(pager_window_rect(&canvas, &output, &window, 1, 1,
+	    10, 20, 100, 50, &rect));
+	CHECK(rect.x == 105 && rect.y == 65 && rect.w == 5 && rect.h == 5);
+	window.vx = 1000;
+	CHECK(!pager_window_rect(&canvas, &output, &window, 1, 1,
+	    10, 20, 100, 50, &rect));
+	/* Large page counts must not overflow their pixel-space bounds. */
+	window.vx = 2000;
+	CHECK(pager_window_rect(&canvas, &output, &window, INT_MAX, 1,
+	    0, 0, 100, 50, &rect));
+	window.iconified = true;
+	window.icon_vx = 100;
+	window.icon_vy = 50;
+	window.icon_w = 40;
+	CHECK(pager_window_rect(&canvas, &output, &window, 1, 1,
+	    0, 0, 100, 50, &rect));
+	CHECK(rect.x == 10 && rect.y == 5 && rect.w == 4 && rect.h == 4);
+}
+
 int
 main(void)
 {
+	test_thumbnail_geometry();
 	state_t ordered = { 0 };
 	CHECK(cow_module_snapshot_parse(&ordered,
 	    "{\"outputs\":[],\"windows\":[{\"id\":\"top\",\"stack_order\":3},"
