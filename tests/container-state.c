@@ -149,6 +149,22 @@ main(void)
 	char directory[] = "/tmp/cow-container-state.XXXXXX";
 	CHECK(mkdtemp(directory) != NULL);
 	CHECK(setenv("XDG_RUNTIME_DIR", directory, 1) == 0);
+	/* Malformed numeric state must not wrap into a valid coordinate or size. */
+	int old_vx = a.vx, old_vy = a.vy;
+	int old_saved = a.saved_width;
+	FILE *invalid = fopen(cow_state_path(), "w");
+	CHECK(invalid != NULL);
+	CHECK(fputs("{\"views\":[{\"id\":\"a\",\"width\":100,\"height\":100,"
+	    "\"vx\":4294967297,\"vy\":12,\"maximized\":true,"
+	    "\"saved_x\":0,\"saved_y\":0,\"saved_width\":4294967297,"
+	    "\"saved_height\":100,\"shade_direction\":1,"
+	    "\"shade_saved_width\":4294967297,\"shade_saved_height\":100}],"
+	    "\"containers\":[]}", invalid) >= 0);
+	CHECK(fclose(invalid) == 0);
+	CHECK(cow_state_restore());
+	CHECK(a.vx == old_vx && a.vy == old_vy);
+	CHECK(a.saved_width == old_saved && !a.maximized);
+	CHECK(a.sd == COW_SHADE_NONE);
 	cow_wm.focused_view = &b;
 	CHECK(cow_state_save());
 	cow_container_destroy(c);

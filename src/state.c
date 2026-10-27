@@ -282,26 +282,22 @@ find_output_by_position(int x, int y)
 	return NULL;
 }
 
-bool
-cow_state_restore(void)
+static cJSON *
+state_read(const char *path)
 {
-	const char *path = cow_state_path();
-
 	if (access(path, R_OK) != 0)
-		return false;
+		return NULL;
 
 	/* Read entire file */
 	FILE *f = fopen(path, "r");
 	if (f == NULL)
-		return false;
+		return NULL;
 
-	fseek(f, 0, SEEK_END);
-	long size = ftell(f);
-	fseek(f, 0, SEEK_SET);
-
-	if (size <= 0) {
+	long size;
+	if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 ||
+	    size == LONG_MAX || fseek(f, 0, SEEK_SET) != 0) {
 		fclose(f);
-		return false;
+		return NULL;
 	}
 
 	char  *buf    = xmalloc(size + 1);
@@ -311,29 +307,91 @@ cow_state_restore(void)
 		cow_log_error("state restore: short read (%zu of %ld bytes)",
 		    n_read, size);
 		xfree(buf);
-		return false;
+		return NULL;
 	}
 	buf[size] = '\0';
 
 	cJSON *root = cJSON_Parse(buf);
 	xfree(buf);
 
-	if (root == NULL) {
-		cow_log_error("state restore: parse error");
-		return false;
+	if (!cJSON_IsObject(root)) {
+		cow_log_error("state restore: expected a state object");
+		cJSON_Delete(root);
+		return NULL;
 	}
 
-	bool restored = false;
+	return root;
+}
 
+static bool
+state_int(const cJSON *record, const char *key, int *value)
+{
+	long long number;
+	if (!cow_json_get_int(record, key, &number) ||
+	    number < INT_MIN || number > INT_MAX)
+		return false;
+	*value = (int)number;
+	return true;
+}
+
+/* Prefer virtual coordinates; old records contain screen coordinates. */
+static bool
+state_coordinate(const cJSON *record, const char *virtual_key,
+    const char *screen_key, int origin, int page, int *value)
+{
+	if (cJSON_GetObjectItem(record, virtual_key) != NULL)
+		return state_int(record, virtual_key, value);
+	if (cJSON_GetObjectItem(record, screen_key) == NULL)
+		return true;
+	int screen;
+	if (!state_int(record, screen_key, &screen))
+		return false;
+	int64_t coordinate = (int64_t)screen - origin + page;
+	if (coordinate < INT_MIN || coordinate > INT_MAX)
+		return false;
+	*value = (int)coordinate;
+	return true;
+}
+
+static void
+state_restore_geometry(struct cow_view *view, const cJSON *record)
+{
+	int w, h;
+	if (!state_int(record, "width", &w) || !state_int(record, "height", &h) ||
+	    w <= 0 || h <= 0)
+		return;
+	int ox = view->output ? view->output->x : 0;
+	int oy = view->output ? view->output->y : 0;
+	int page_x = view->desk ? view->desk->page_vx : 0;
+	int page_y = view->desk ? view->desk->page_vy : 0;
+	int vx = view->vx, vy = view->vy;
+	if (!state_coordinate(record, "vx", "x", ox, page_x, &vx) ||
+	    !state_coordinate(record, "vy", "y", oy, page_y, &vy))
+		return;
+	int64_t x = (int64_t)ox + vx - page_x;
+	int64_t y = (int64_t)oy + vy - page_y;
+	if (x < INT_MIN || x > INT_MAX || y < INT_MIN || y > INT_MAX)
+		return;
+	view->vx = vx;
+	view->vy = vy;
+	if (view->output != NULL && view->desk != NULL) {
+		cow_view_set_pending_geometry(view, (int)x, (int)y, w, h);
+		view->placed = true;
+	}
+}
+
+static void
+state_restore_outputs(const cJSON *root)
+{
 	/* Restore per-output current sheet */
 	cJSON *outputs = cJSON_GetObjectItem(root, "outputs");
 	if (cJSON_IsArray(outputs)) {
 		cJSON *out_obj;
 		cJSON_ArrayForEach(out_obj, outputs)
 		{
-			long long ox, oy;
-			if (!cow_json_get_int(out_obj, "x", &ox) ||
-			    !cow_json_get_int(out_obj, "y", &oy))
+			int ox, oy;
+			if (!state_int(out_obj, "x", &ox) ||
+			    !state_int(out_obj, "y", &oy))
 				continue;
 
 			struct cow_output *output =
@@ -382,7 +440,8 @@ cow_state_restore(void)
 
 			long long cur_desk;
 			if (cow_json_get_int(out_obj, "current_desk",
-				&cur_desk)) {
+				&cur_desk) && cur_desk >= 0 &&
+			    cur_desk < COW_MAX_DESK_COUNT) {
 				struct cow_desk *cd = cow_desk_by_nr(output,
 				    (uint8_t)cur_desk);
 				if (cd != NULL)
@@ -404,11 +463,11 @@ cow_state_restore(void)
 					long long pc, pr;
 					if (cow_json_get_int(dp, "page_col",
 						&pc) &&
-					    w > 0)
+					    w > 0 && pc >= 0 && pc <= INT_MAX / w)
 						dk->page_vx = (int)pc * w;
 					if (cow_json_get_int(dp, "page_row",
 						&pr) &&
-					    h > 0)
+					    h > 0 && pr >= 0 && pr <= INT_MAX / h)
 						dk->page_vy = (int)pr * h;
 					i++;
 				}
@@ -416,291 +475,276 @@ cow_state_restore(void)
 		}
 	}
 
-	/* Restore per-view state */
-	cJSON *views_arr = cJSON_GetObjectItem(root, "views");
-	if (cJSON_IsArray(views_arr)) {
-		struct cow_view *view;
-		wl_list_for_each(view, &cow_wm.views, wm_link)
+}
+
+static const cJSON *
+state_view_record(const cJSON *records, const char *identifier)
+{
+	const cJSON *record;
+	cJSON_ArrayForEach(record, records) {
+		const char *id;
+		if (cow_json_get_string(record, "id", &id) && !strcmp(id, identifier))
+			return record;
+	}
+	return NULL;
+}
+
+static void
+state_restore_view(struct cow_view *view, const cJSON *vs)
+{
+	long long position;
+	if (cow_json_get_int(vs, "reserve_edge", &position) &&
+	    position >= COW_RESERVE_NONE && position <= COW_RESERVE_LEFT)
+		view->reserve_edge = (enum cow_reserve_edge)position;
+	if (cow_json_get_int(vs, "titlebar_position", &position) &&
+	    position >= COW_TITLEBAR_TOP && position <= COW_TITLEBAR_RIGHT) {
+		view->cfg.titlebar.position = position;
+		cow_view_cfg_set_override(&view->cfg,
+		    COW_VIEW_CFG_TITLEBAR_POSITION);
+		view->dec.dirty = true;
+	}
+
+	/* Restore the stored policy, not effective pane/shade geometry.
+	 * Older state files leave the loaded configuration unchanged.
+	 */
+	cJSON *squeeze = cJSON_GetObjectItem(vs, "squeeze");
+	long long mode, justify, width, offset, min_width;
+	if (cow_json_get_int(squeeze, "mode", &mode) &&
+	    mode >= COW_SQUEEZE_NONE && mode <= COW_SQUEEZE_FIXED &&
+	    cow_json_get_int(squeeze, "justify", &justify) &&
+	    justify >= COW_JUST_LEFT && justify <= COW_JUST_RIGHT &&
+	    cow_json_get_int(squeeze, "width", &width) &&
+	    width >= 0 && width <= 32767 &&
+	    cow_json_get_int(squeeze, "offset", &offset) &&
+	    offset >= -32768 && offset <= 32767 &&
+	    cow_json_get_int(squeeze, "min_width", &min_width) &&
+	    min_width >= 0 && min_width <= 32767) {
+		view->cfg.titlebar.squeeze = (struct cow_titlebar_squeeze){
+			.mode = mode, .justify = justify, .width = width,
+			.offset = offset, .min_width = min_width,
+		};
+		const enum cow_view_cfg_option options[] = {
+			COW_VIEW_CFG_TITLEBAR_SQUEEZE,
+			COW_VIEW_CFG_TITLEBAR_SQUEEZE_JUSTIFY,
+			COW_VIEW_CFG_TITLEBAR_SQUEEZE_WIDTH,
+			COW_VIEW_CFG_TITLEBAR_SQUEEZE_OFFSET,
+			COW_VIEW_CFG_TITLEBAR_SQUEEZE_MIN_WIDTH,
+		};
+		for (size_t i = 0; i < sizeof options / sizeof options[0]; i++)
+			cow_view_cfg_set_override(&view->cfg, options[i]);
+		view->dec.dirty = true;
+	}
+
+	const char *keyboard_layout;
+	if (cow_json_get_string(vs, "keyboard_layout",
+		&keyboard_layout))
+		xstrset(&view->keyboard_layout, keyboard_layout);
+
+	/*
+	 * River re-announces existing windows after exec.  They pass
+	 * through cow_view_configure() before state restoration, which
+	 * marks them for the focus and raise normally given to a new
+	 * window.  Preserve the old stack and restore only the saved
+	 * focus target instead.
+	 */
+	view->needs_focus = false;
+	view->needs_raise = false;
+
+	cJSON *selections = cJSON_GetObjectItem(vs, "selections");
+	if (cJSON_IsArray(selections)) {
+		cJSON *selection;
+		cJSON_ArrayForEach(selection, selections)
 		{
-			if (view->identifier == NULL || view->closed)
-				continue;
-
-			/* Find matching state entry */
-			cJSON *vs = NULL;
-			cJSON *v_obj;
-			cJSON_ArrayForEach(v_obj, views_arr)
-			{
-				const char *vid;
-				if (cow_json_get_string(v_obj, "id", &vid) &&
-				    strcmp(vid, view->identifier) == 0) {
-					vs = v_obj;
-					break;
-				}
-			}
-			if (vs == NULL)
-				continue;
-
-			long long position;
-			if (cow_json_get_int(vs, "reserve_edge", &position) &&
-			    position >= COW_RESERVE_NONE && position <= COW_RESERVE_LEFT)
-				view->reserve_edge = (enum cow_reserve_edge)position;
-			if (cow_json_get_int(vs, "titlebar_position", &position) &&
-			    position >= COW_TITLEBAR_TOP && position <= COW_TITLEBAR_RIGHT) {
-				view->cfg.titlebar.position = position;
-				cow_view_cfg_set_override(&view->cfg,
-				    COW_VIEW_CFG_TITLEBAR_POSITION);
-				view->dec.dirty = true;
-			}
-
-			/* Restore the stored policy, not effective pane/shade geometry.
-			 * Older state files leave the loaded configuration unchanged.
-			 */
-			cJSON *squeeze = cJSON_GetObjectItem(vs, "squeeze");
-			long long mode, justify, width, offset, min_width;
-			if (cow_json_get_int(squeeze, "mode", &mode) &&
-			    mode >= COW_SQUEEZE_NONE && mode <= COW_SQUEEZE_FIXED &&
-			    cow_json_get_int(squeeze, "justify", &justify) &&
-			    justify >= COW_JUST_LEFT && justify <= COW_JUST_RIGHT &&
-			    cow_json_get_int(squeeze, "width", &width) &&
-			    width >= 0 && width <= 32767 &&
-			    cow_json_get_int(squeeze, "offset", &offset) &&
-			    offset >= -32768 && offset <= 32767 &&
-			    cow_json_get_int(squeeze, "min_width", &min_width) &&
-			    min_width >= 0 && min_width <= 32767) {
-				view->cfg.titlebar.squeeze = (struct cow_titlebar_squeeze){
-					.mode = mode, .justify = justify, .width = width,
-					.offset = offset, .min_width = min_width,
-				};
-				const enum cow_view_cfg_option options[] = {
-					COW_VIEW_CFG_TITLEBAR_SQUEEZE,
-					COW_VIEW_CFG_TITLEBAR_SQUEEZE_JUSTIFY,
-					COW_VIEW_CFG_TITLEBAR_SQUEEZE_WIDTH,
-					COW_VIEW_CFG_TITLEBAR_SQUEEZE_OFFSET,
-					COW_VIEW_CFG_TITLEBAR_SQUEEZE_MIN_WIDTH,
-				};
-				for (size_t i = 0; i < sizeof options / sizeof options[0]; i++)
-					cow_view_cfg_set_override(&view->cfg, options[i]);
-				view->dec.dirty = true;
-			}
-
-			const char *keyboard_layout;
-			if (cow_json_get_string(vs, "keyboard_layout",
-				&keyboard_layout))
-				xstrset(&view->keyboard_layout, keyboard_layout);
-
-			/*
-			 * River re-announces existing windows after exec.  They pass
-			 * through cow_view_configure() before state restoration, which
-			 * marks them for the focus and raise normally given to a new
-			 * window.  Preserve the old stack and restore only the saved
-			 * focus target instead.
-			 */
-			view->needs_focus = false;
-			view->needs_raise = false;
-
-			cJSON *selections = cJSON_GetObjectItem(vs, "selections");
-			if (cJSON_IsArray(selections)) {
-				cJSON *selection;
-				cJSON_ArrayForEach(selection, selections)
-				{
-					if (cJSON_IsString(selection))
-						(void)cow_selection_add(view,
-						    selection->valuestring);
-				}
-			}
-
-			long long layer;
-			int max_layer = cow_config != NULL ? cow_config->max_layer :
-			    COW_CFG_MAX_LAYER;
-			if (cow_json_get_int(vs, "layer", &layer) && layer >= 0)
-				view->layer = (uint8_t)(layer > max_layer ? max_layer :
-				    layer);
-
-			long long z_order;
-			if (cow_json_get_int(vs, "z_order", &z_order) &&
-			    z_order >= 0)
-				view->raise_seq = (uint64_t)z_order;
-
-			/* Output matching — must happen before position
-			 * restore so that vx/vy are computed against the
-			 * correct output origin and page viewport. */
-			long long out_x, out_y;
-			if (cow_json_get_int(vs, "output_x", &out_x) &&
-			    cow_json_get_int(vs, "output_y", &out_y)) {
-				struct cow_output *target =
-				    find_output_by_position((int)out_x,
-					(int)out_y);
-				if (target != NULL && target != view->output) {
-					view->output = target;
-					if (view->desk != NULL) {
-						int nr = view->desk->nr;
-						wl_list_remove(
-						    &view->desk_views);
-						struct cow_desk *td =
-						    cow_desk_by_nr(target,
-							(uint8_t)nr);
-						if (td == NULL)
-							td = cow_desk_first(
-							    target);
-						view->desk = td;
-						if (td != NULL)
-							wl_list_insert(
-							    &td->views,
-							    &view->desk_views);
-					}
-				}
-			}
-
-			/* Flags */
-			long long vf;
-			if (cow_json_get_int(vs, "flags", &vf))
-				view->flags = (uint32_t)vf;
-
-			/* Sheet assignment — must happen before position
-			 * restore so pending_x/y use the correct page_vx/vy. */
-			long long vdesk;
-			if (cow_json_get_int(vs, "desk", &vdesk) &&
-			    view->output != NULL) {
-				struct cow_desk *td = cow_desk_by_nr(
-				    view->output, (uint8_t)vdesk);
-				if (td != NULL) {
-					wl_list_remove(&view->desk_views);
-					view->desk = td;
-					wl_list_insert(&td->views,
-					    &view->desk_views);
-				}
-			}
-
-			/* Position and dimensions — now that output and desk
-			 * are correct, compute pending_x/y from the saved
-			 * virtual position against the right page viewport. */
-			long long w, h, vx_j, vy_j, vx, vy;
-			bool	  have_w  = cow_json_get_int(vs, "width", &w);
-			bool	  have_h  = cow_json_get_int(vs, "height", &h);
-			bool	  have_vx = cow_json_get_int(vs, "vx", &vx_j);
-			bool	  have_vy = cow_json_get_int(vs, "vy", &vy_j);
-			bool	  have_x  = cow_json_get_int(vs, "x", &vx);
-			bool	  have_y  = cow_json_get_int(vs, "y", &vy);
-			if (have_w && have_h) {
-				if (have_vx)
-					view->vx = (int)vx_j;
-				else if (have_x && view->output != NULL &&
-				    view->desk != NULL)
-					view->vx = ((int)vx - view->output->x) +
-					    view->desk->page_vx;
-				else if (have_x && view->output != NULL)
-					view->vx = (int)vx - view->output->x;
-				if (have_vy)
-					view->vy = (int)vy_j;
-				else if (have_y && view->output != NULL &&
-				    view->desk != NULL)
-					view->vy = ((int)vy - view->output->y) +
-					    view->desk->page_vy;
-				else if (have_y && view->output != NULL)
-					view->vy = (int)vy - view->output->y;
-
-				if (w > 0 && h > 0 && view->output != NULL &&
-				    view->desk != NULL) {
-					int px = view->output->x +
-					    (view->vx - view->desk->page_vx);
-					int py = view->output->y +
-					    (view->vy - view->desk->page_vy);
-					cow_view_set_pending_geometry(view, px,
-					    py, (int)w, (int)h);
-					view->placed = true;
-				}
-			}
-
-			/* Maximize state */
-			bool vmax = false;
-			if (cow_json_get_bool(vs, "maximized", &vmax) && vmax) {
-				long long sx, sy, sw, sh;
-				if (cow_json_get_int(vs, "saved_x", &sx) &&
-				    cow_json_get_int(vs, "saved_y", &sy) &&
-				    cow_json_get_int(vs, "saved_width", &sw) &&
-				    cow_json_get_int(vs, "saved_height", &sh)) {
-					view->saved_x	   = (int)sx;
-					view->saved_y	   = (int)sy;
-					view->saved_width  = (int)sw;
-					view->saved_height = (int)sh;
-					/*
-					 * Honour per-axis bits when the
-					 * state file has them; default to
-					 * both-axis maxed otherwise so
-					 * pre-split state files keep their
-					 * behaviour.  cow_view_set_maximized
-					 * stamps both axes; refine after.
-					 */
-					cow_view_set_maximized(view, true);
-					bool mh = true, mv = true;
-					cow_json_get_bool(vs, "maximized_h",
-					    &mh);
-					cow_json_get_bool(vs, "maximized_v",
-					    &mv);
-					view->maximized_h = mh;
-					view->maximized_v = mv;
-					view->maximized	  = mh || mv;
-					cow_json_get_bool(vs,
-					    "maximized_h_ignore_reserved",
-					    &view->maximized_h_ignore_reserved);
-					cow_json_get_bool(vs,
-					    "maximized_v_ignore_reserved",
-					    &view->maximized_v_ignore_reserved);
-					cow_json_get_bool(vs,
-					    "maximized_h_keep_geometry",
-					    &view->maximized_h_keep_geometry);
-					cow_json_get_bool(vs,
-					    "maximized_v_keep_geometry",
-					    &view->maximized_v_keep_geometry);
-				}
-			}
-
-			/* Shade state */
-			long long vshade;
-			if (cow_json_get_int(vs, "shade_direction", &vshade)) {
-				if (vshade > COW_SHADE_NONE &&
-				    vshade <= COW_SHADE_TITLEBAR) {
-					long long ssw, ssh;
-					if (cow_json_get_int(vs,
-						"shade_saved_width", &ssw) &&
-					    cow_json_get_int(vs,
-						"shade_saved_height", &ssh)) {
-						view->sd = (int)vshade;
-						view->shade_saved_width = (int)
-						    ssw;
-						view->shade_saved_height = (int)
-						    ssh;
-						long long offset;
-						if (cow_json_get_int(vs,
-							"shade_offset_x",
-							&offset) &&
-						    offset >= INT_MIN && offset <= INT_MAX)
-							view->shade_offset_x =
-							    (int)offset;
-						if (cow_json_get_int(vs,
-							"shade_offset_y",
-							&offset) &&
-						    offset >= INT_MIN && offset <= INT_MAX)
-							view->shade_offset_y =
-							    (int)offset;
-						/* Shading keeps the client's real size and
-						 * hides its content with a clip box.  Restore
-						 * that clip instead of resizing the client;
-						 * the saved geometry above remains the size to
-						 * expose when the view is unshaded. */
-						view->pending_clip = true;
-						view->clip_x = view->clip_y = 0;
-						view->clip_w = view->clip_h = 1;
-						view->dec.dirty = true;
-					}
-				}
-			}
-
-			view->configured = true;
-			restored	 = true;
+			if (cJSON_IsString(selection))
+				(void)cow_selection_add(view,
+				    selection->valuestring);
 		}
 	}
 
+	long long layer;
+	int max_layer = cow_config != NULL ? cow_config->max_layer :
+	    COW_CFG_MAX_LAYER;
+	if (cow_json_get_int(vs, "layer", &layer) && layer >= 0)
+		view->layer = (uint8_t)(layer > max_layer ? max_layer :
+		    layer);
+
+	long long z_order;
+	if (cow_json_get_int(vs, "z_order", &z_order) &&
+	    z_order >= 0)
+		view->raise_seq = (uint64_t)z_order;
+
+	/* Output matching — must happen before position
+	 * restore so that vx/vy are computed against the
+	 * correct output origin and page viewport.
+	 */
+	int out_x, out_y;
+	if (state_int(vs, "output_x", &out_x) &&
+	    state_int(vs, "output_y", &out_y)) {
+		struct cow_output *target =
+		    find_output_by_position((int)out_x,
+			(int)out_y);
+		if (target != NULL && target != view->output) {
+			view->output = target;
+			if (view->desk != NULL) {
+				int nr = view->desk->nr;
+				wl_list_remove(
+				    &view->desk_views);
+				struct cow_desk *td =
+				    cow_desk_by_nr(target,
+					(uint8_t)nr);
+				if (td == NULL)
+					td = cow_desk_first(
+					    target);
+				view->desk = td;
+				if (td != NULL)
+					wl_list_insert(
+					    &td->views,
+					    &view->desk_views);
+			}
+		}
+	}
+
+	/* Flags */
+	long long vf;
+	if (cow_json_get_int(vs, "flags", &vf) && vf >= 0 && vf <= UINT32_MAX)
+		view->flags = (uint32_t)vf;
+
+	/* Sheet assignment — must happen before position
+	 * restore so pending_x/y use the correct page_vx/vy.
+	 */
+	long long vdesk;
+	if (cow_json_get_int(vs, "desk", &vdesk) &&
+	    vdesk >= 0 && vdesk < COW_MAX_DESK_COUNT &&
+	    view->output != NULL) {
+		struct cow_desk *td = cow_desk_by_nr(
+		    view->output, (uint8_t)vdesk);
+		if (td != NULL) {
+			wl_list_remove(&view->desk_views);
+			view->desk = td;
+			wl_list_insert(&td->views,
+			    &view->desk_views);
+		}
+	}
+
+	/* Position and dimensions — now that output and desk
+	 * are correct, compute pending_x/y from the saved
+	 * virtual position against the right page viewport.
+	 */
+	state_restore_geometry(view, vs);
+
+	/* Maximize state */
+	bool vmax = false;
+	if (cow_json_get_bool(vs, "maximized", &vmax) && vmax) {
+		int sx, sy, sw, sh;
+		if (state_int(vs, "saved_x", &sx) &&
+		    state_int(vs, "saved_y", &sy) &&
+		    state_int(vs, "saved_width", &sw) &&
+		    state_int(vs, "saved_height", &sh) && sw > 0 && sh > 0) {
+			view->saved_x	   = (int)sx;
+			view->saved_y	   = (int)sy;
+			view->saved_width  = (int)sw;
+			view->saved_height = (int)sh;
+			/*
+			 * Honour per-axis bits when the
+			 * state file has them; default to
+			 * both-axis maxed otherwise so
+			 * pre-split state files keep their
+			 * behaviour.  cow_view_set_maximized
+			 * stamps both axes; refine after.
+			 */
+			cow_view_set_maximized(view, true);
+			bool mh = true, mv = true;
+			cow_json_get_bool(vs, "maximized_h",
+			    &mh);
+			cow_json_get_bool(vs, "maximized_v",
+			    &mv);
+			view->maximized_h = mh;
+			view->maximized_v = mv;
+			view->maximized	  = mh || mv;
+			cow_json_get_bool(vs,
+			    "maximized_h_ignore_reserved",
+			    &view->maximized_h_ignore_reserved);
+			cow_json_get_bool(vs,
+			    "maximized_v_ignore_reserved",
+			    &view->maximized_v_ignore_reserved);
+			cow_json_get_bool(vs,
+			    "maximized_h_keep_geometry",
+			    &view->maximized_h_keep_geometry);
+			cow_json_get_bool(vs,
+			    "maximized_v_keep_geometry",
+			    &view->maximized_v_keep_geometry);
+		}
+	}
+
+	/* Shade state */
+	long long vshade;
+	if (cow_json_get_int(vs, "shade_direction", &vshade)) {
+		if (vshade > COW_SHADE_NONE &&
+		    vshade <= COW_SHADE_TITLEBAR) {
+			int ssw, ssh;
+			if (state_int(vs,
+				"shade_saved_width", &ssw) &&
+			    state_int(vs,
+				"shade_saved_height", &ssh) && ssw > 0 && ssh > 0) {
+				view->sd = (int)vshade;
+				view->shade_saved_width = (int)
+				    ssw;
+				view->shade_saved_height = (int)
+				    ssh;
+				long long offset;
+				if (cow_json_get_int(vs,
+					"shade_offset_x",
+					&offset) &&
+				    offset >= INT_MIN && offset <= INT_MAX)
+					view->shade_offset_x =
+					    (int)offset;
+				if (cow_json_get_int(vs,
+					"shade_offset_y",
+					&offset) &&
+				    offset >= INT_MIN && offset <= INT_MAX)
+					view->shade_offset_y =
+					    (int)offset;
+				/* Shading keeps the client's real size and
+				 * hides its content with a clip box.  Restore
+				 * that clip instead of resizing the client;
+				 * the saved geometry above remains the size to
+				 * expose when the view is unshaded.
+				 */
+				view->pending_clip = true;
+				view->clip_x = view->clip_y = 0;
+				view->clip_w = view->clip_h = 1;
+				view->dec.dirty = true;
+			}
+		}
+	}
+
+	view->configured = true;
+}
+
+static bool
+state_restore_views(const cJSON *root)
+{
+	bool restored = false;
+	const cJSON *records = cJSON_GetObjectItem(root, "views");
+	if (!cJSON_IsArray(records))
+		return false;
+	struct cow_view *view;
+	wl_list_for_each(view, &cow_wm.views, wm_link) {
+		if (view->identifier == NULL || view->closed)
+			continue;
+		const cJSON *record = state_view_record(records, view->identifier);
+		if (record != NULL) {
+			state_restore_view(view, record);
+			restored = true;
+		}
+	}
+	return restored;
+}
+
+static bool
+state_restore_containers(const cJSON *root)
+{
+	bool restored = false;
 	const cJSON *containers = cJSON_GetObjectItem(root, "containers");
 	if (containers != NULL) {
 		const cJSON *record;
@@ -733,33 +777,10 @@ cow_state_restore(void)
 			if (!cJSON_IsString(vid2) || !cJSON_IsString(vcid))
 				continue;
 
-			/* Find this view */
-			struct cow_view *vv = NULL;
-			struct cow_view *sv;
-			wl_list_for_each(sv, &cow_wm.views, wm_link)
-			{
-				if (sv->identifier != NULL &&
-				    strcmp(sv->identifier, vid2->valuestring) ==
-					0) {
-					vv = sv;
-					break;
-				}
-			}
+			struct cow_view *vv = cow_view_find_by_identifier(vid2->valuestring);
 			if (vv == NULL || vv->container_member != NULL)
-				continue; /* already grouped or not found */
-
-			/* Find the container anchor (the view whose id ==
-			 * container_id) */
-			struct cow_view *anchor = NULL;
-			wl_list_for_each(sv, &cow_wm.views, wm_link)
-			{
-				if (sv->identifier != NULL &&
-				    strcmp(sv->identifier, vcid->valuestring) ==
-					0) {
-					anchor = sv;
-					break;
-				}
-			}
+				continue;
+			struct cow_view *anchor = cow_view_find_by_identifier(vcid->valuestring);
 			if (anchor == NULL || anchor == vv)
 				continue;
 
@@ -779,6 +800,24 @@ cow_state_restore(void)
 				    vv->container_member);
 		}
 	}
+
+	return restored;
+}
+
+bool
+cow_state_restore(void)
+{
+	const char *path = cow_state_path();
+	cJSON *root = state_read(path);
+	if (root == NULL)
+		return false;
+
+	/* Order matters: view coordinates depend on output desks, and groups
+	 * depend on their restored members. Focus is requested only afterwards.
+	 */
+	state_restore_outputs(root);
+	bool restored = state_restore_views(root);
+	restored |= state_restore_containers(root);
 
 	/* Apply the restored order before the next render pass. */
 	if (restored)
