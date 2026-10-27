@@ -14,87 +14,45 @@
  * PERFORMANCE OF THIS SOFTWARE.
  */
 #include "cow/gradient.h"
+#include "cow/options.h"
 
 #include <stddef.h>
 
 #include "cow/attrs.h"
 
-struct cow_border_gradient_entry {
-	enum cow_view_cfg_option option;
-	size_t			 offset;
-};
-
-static const struct cow_border_gradient_entry cow_border_gradients[] = {
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT,
-	    offsetof(struct cow_border_colour, gradient) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT,
-	    offsetof(struct cow_border_colour, gradient) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_N,
-	    offsetof(struct cow_border_colour, gradient_n) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_N,
-	    offsetof(struct cow_border_colour, gradient_n) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_S,
-	    offsetof(struct cow_border_colour, gradient_s) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_S,
-	    offsetof(struct cow_border_colour, gradient_s) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_E,
-	    offsetof(struct cow_border_colour, gradient_e) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_E,
-	    offsetof(struct cow_border_colour, gradient_e) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_W,
-	    offsetof(struct cow_border_colour, gradient_w) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_W,
-	    offsetof(struct cow_border_colour, gradient_w) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_NW,
-	    offsetof(struct cow_border_colour, gradient_nw) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_NW,
-	    offsetof(struct cow_border_colour, gradient_nw) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_NE,
-	    offsetof(struct cow_border_colour, gradient_ne) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_NE,
-	    offsetof(struct cow_border_colour, gradient_ne) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_SW,
-	    offsetof(struct cow_border_colour, gradient_sw) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_SW,
-	    offsetof(struct cow_border_colour, gradient_sw) },
-	{ COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_SE,
-	    offsetof(struct cow_border_colour, gradient_se) },
-	{ COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_SE,
-	    offsetof(struct cow_border_colour, gradient_se) },
-};
-
-static const struct cow_border_gradient_entry *
-cow_border_gradient_entry_for_option(enum cow_view_cfg_option option)
+static size_t
+border_gradient_offset(enum cow_view_cfg_option option)
 {
-	for (size_t i = 0; i < nitems(cow_border_gradients); i++) {
-		if (cow_border_gradients[i].option == option)
-			return (&cow_border_gradients[i]);
+	if (option == COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT ||
+	    option == COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT)
+		return offsetof(struct cow_border_colour, gradient);
+	for (const struct cow_border_option *e = cow_border_options; e->name; e++) {
+		if (option == e->active_gradient_id || option == e->inactive_gradient_id)
+			return e->gradient_offset;
 	}
-	return (NULL);
+	return COW_OPTION_NO_OFFSET;
 }
 
 struct cow_gradient *
 cow_border_gradient_for_option(struct cow_border_colour *bc,
     enum cow_view_cfg_option option)
 {
-	const struct cow_border_gradient_entry *entry =
-	    cow_border_gradient_entry_for_option(option);
+	size_t offset = border_gradient_offset(option);
 
-	if (entry == NULL)
+	if (offset == COW_OPTION_NO_OFFSET)
 		return (NULL);
-	return ((struct cow_gradient *)((char *)bc + entry->offset));
+	return ((struct cow_gradient *)((char *)bc + offset));
 }
 
 static const struct cow_gradient *
 cow_border_gradient_const_for_option(const struct cow_border_colour *bc,
     enum cow_view_cfg_option option)
 {
-	const struct cow_border_gradient_entry *entry =
-	    cow_border_gradient_entry_for_option(option);
+	size_t offset = border_gradient_offset(option);
 
-	if (entry == NULL)
+	if (offset == COW_OPTION_NO_OFFSET)
 		return (NULL);
-	return ((const struct cow_gradient *)((const char *)bc + entry->offset));
+	return ((const struct cow_gradient *)((const char *)bc + offset));
 }
 
 bool

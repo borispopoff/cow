@@ -22,69 +22,30 @@
 #include "cow/gradient.h"
 
 static int
-titlebar_button_index(enum cow_view_cfg_option option,
-    enum cow_view_cfg_option first)
-{
-	if (option < first ||
-	    option > COW_VIEW_CFG_TITLEBAR_BUTTON_9_INACTIVE_FG)
-		return -1;
-
-	int offset = option - first;
-	if (offset % COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE != 0)
-		return -1;
-
-	int idx = offset / COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
-	return idx < COW_TITLEBAR_NUM_BUTTONS ? idx : -1;
-}
-
-static int
 titlebar_button_vector_index(enum cow_view_cfg_option option)
 {
-	return titlebar_button_index(option,
+	return cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_VECTOR);
 }
 
 static int
 titlebar_button_image_index(enum cow_view_cfg_option option)
 {
-	return titlebar_button_index(option,
+	return cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_IMAGE);
 }
 
 static char **
 border_image_slot(struct cow_border_colour *bc, enum cow_view_cfg_option option)
 {
-	switch (option) {
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE:
+	if (option == COW_VIEW_CFG_BORDER_ACTIVE_IMAGE ||
+	    option == COW_VIEW_CFG_BORDER_INACTIVE_IMAGE)
 		return &bc->image;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_N:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_N:
-		return &bc->image_n;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_S:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_S:
-		return &bc->image_s;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_E:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_E:
-		return &bc->image_e;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_W:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_W:
-		return &bc->image_w;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_NW:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_NW:
-		return &bc->image_nw;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_NE:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_NE:
-		return &bc->image_ne;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_SW:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_SW:
-		return &bc->image_sw;
-	case COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_SE:
-	case COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_SE:
-		return &bc->image_se;
-	default:
-		return NULL;
+	for (const struct cow_border_option *e = cow_border_options; e->name; e++) {
+		if (option == e->active_image_id || option == e->inactive_image_id)
+			return (char **)((char *)bc + e->image_offset);
 	}
+	return NULL;
 }
 
 /*
@@ -178,48 +139,18 @@ static void
 border_colour_set_edge(struct cow_border_colour *dst,
     const struct cow_border_colour *src, enum cow_view_cfg_option option)
 {
-	float *d = NULL;
-	const float *s = NULL;
-	bool *has = NULL;
-	bool has_value = false;
-
-	switch (option) {
-	case COW_VIEW_CFG_BORDER_ACTIVE_N:
-	case COW_VIEW_CFG_BORDER_INACTIVE_N:
-		d = dst->n; s = src->n; break;
-	case COW_VIEW_CFG_BORDER_ACTIVE_S:
-	case COW_VIEW_CFG_BORDER_INACTIVE_S:
-		d = dst->s; s = src->s; break;
-	case COW_VIEW_CFG_BORDER_ACTIVE_E:
-	case COW_VIEW_CFG_BORDER_INACTIVE_E:
-		d = dst->e; s = src->e; break;
-	case COW_VIEW_CFG_BORDER_ACTIVE_W:
-	case COW_VIEW_CFG_BORDER_INACTIVE_W:
-		d = dst->w; s = src->w; break;
-	case COW_VIEW_CFG_BORDER_ACTIVE_NW:
-	case COW_VIEW_CFG_BORDER_INACTIVE_NW:
-		d = dst->nw; s = src->nw; has = &dst->has_nw;
-		has_value = src->has_nw; break;
-	case COW_VIEW_CFG_BORDER_ACTIVE_NE:
-	case COW_VIEW_CFG_BORDER_INACTIVE_NE:
-		d = dst->ne; s = src->ne; has = &dst->has_ne;
-		has_value = src->has_ne; break;
-	case COW_VIEW_CFG_BORDER_ACTIVE_SW:
-	case COW_VIEW_CFG_BORDER_INACTIVE_SW:
-		d = dst->sw; s = src->sw; has = &dst->has_sw;
-		has_value = src->has_sw; break;
-	case COW_VIEW_CFG_BORDER_ACTIVE_SE:
-	case COW_VIEW_CFG_BORDER_INACTIVE_SE:
-		d = dst->se; s = src->se; has = &dst->has_se;
-		has_value = src->has_se; break;
-	default:
+	for (const struct cow_border_option *e = cow_border_options; e->name; e++) {
+		if (option != e->active_id && option != e->inactive_id)
+			continue;
+		memcpy((char *)dst + e->colour_offset,
+		    (const char *)src + e->colour_offset, sizeof(float) * 4);
+		if (e->has_offset != COW_OPTION_NO_OFFSET) {
+			*(bool *)((char *)dst + e->has_offset) =
+			    *(const bool *)((const char *)src + e->has_offset);
+			dst->has_corners = dst->has_nw || dst->has_ne ||
+			    dst->has_sw || dst->has_se;
+		}
 		return;
-	}
-	memcpy(d, s, sizeof(float) * 4);
-	if (has != NULL) {
-		*has = has_value;
-		dst->has_corners = dst->has_nw || dst->has_ne ||
-		    dst->has_sw || dst->has_se;
 	}
 }
 
@@ -296,21 +227,21 @@ cow_view_cfg_apply_global_option(struct cow_view_cfg *cfg,
 		    cow_config->titlebar.buttons[idx].image);
 		return;
 	}
-	idx = titlebar_button_index(option,
+	idx = cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_RELIEF);
 	if (idx != -1) {
 		cfg->titlebar.buttons[idx].active_relief =
 		    cow_config->titlebar.buttons[idx].active_relief;
 		return;
 	}
-	idx = titlebar_button_index(option,
+	idx = cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_RELIEF);
 	if (idx != -1) {
 		cfg->titlebar.buttons[idx].inactive_relief =
 		    cow_config->titlebar.buttons[idx].inactive_relief;
 		return;
 	}
-	idx = titlebar_button_index(option,
+	idx = cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_COLOUR);
 	if (idx != -1) {
 		memcpy(cfg->titlebar.buttons[idx].active_colour,
@@ -320,7 +251,7 @@ cow_view_cfg_apply_global_option(struct cow_view_cfg *cfg,
 		    cow_config->titlebar.buttons[idx].has_active_colour;
 		return;
 	}
-	idx = titlebar_button_index(option,
+	idx = cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_COLOUR);
 	if (idx != -1) {
 		memcpy(cfg->titlebar.buttons[idx].inactive_colour,
@@ -330,7 +261,7 @@ cow_view_cfg_apply_global_option(struct cow_view_cfg *cfg,
 		    cow_config->titlebar.buttons[idx].has_inactive_colour;
 		return;
 	}
-	idx = titlebar_button_index(option,
+	idx = cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_FG);
 	if (idx != -1) {
 		memcpy(cfg->titlebar.buttons[idx].active_fg,
@@ -340,7 +271,7 @@ cow_view_cfg_apply_global_option(struct cow_view_cfg *cfg,
 		    cow_config->titlebar.buttons[idx].has_active_fg;
 		return;
 	}
-	idx = titlebar_button_index(option,
+	idx = cow_option_button_index(option,
 	    COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_FG);
 	if (idx != -1) {
 		memcpy(cfg->titlebar.buttons[idx].inactive_fg,

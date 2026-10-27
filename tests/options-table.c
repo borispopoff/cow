@@ -46,5 +46,27 @@ main(void)
 	    cow_option_for_view_cfg(COW_VIEW_CFG_TITLEBAR_ENABLED);
 	CHECK(titlebar != NULL);
 	CHECK(strcmp(titlebar->name, "titlebar.enabled") == 0);
+	bool seen[COW_VIEW_CFG_OPTION_COUNT] = { false };
+	int edges = 0;
+	for (const struct cow_border_option *e = cow_border_options; e->name; e++) {
+		const enum cow_view_cfg_option ids[] = { e->active_id, e->inactive_id,
+		    e->active_gradient_id, e->inactive_gradient_id,
+		    e->active_image_id, e->inactive_image_id };
+		for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
+			CHECK(ids[i] < COW_VIEW_CFG_OPTION_COUNT && !seen[ids[i]]);
+			seen[ids[i]] = true;
+		}
+		CHECK(e->colour_offset + sizeof(float) * 4 <= sizeof(struct cow_border_colour));
+		CHECK(e->image_offset + sizeof(char *) <= sizeof(struct cow_border_colour));
+		CHECK(e->gradient_offset + sizeof(struct cow_gradient) <= sizeof(struct cow_border_colour));
+		edges++;
+	}
+	CHECK(edges == 8);
+	for (int i = 0; i < COW_TITLEBAR_NUM_BUTTONS; i++) {
+		for (int field = 0; field < COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE; field++) {
+			enum cow_view_cfg_option first = COW_VIEW_CFG_TITLEBAR_BUTTON_0_VECTOR + field;
+			CHECK(cow_option_button_index(cow_option_button_id(i, first), first) == i);
+		}
+	}
 	return 0;
 }

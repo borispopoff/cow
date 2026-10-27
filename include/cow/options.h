@@ -94,4 +94,21 @@ extern const struct cow_option_entry cow_options_table[];
 const struct cow_option_entry *cow_option_for_view_cfg(
     enum cow_view_cfg_option);
 
+struct cow_border_option {
+	const char *name;
+	enum cow_view_cfg_option active_id;
+	enum cow_view_cfg_option inactive_id;
+	enum cow_view_cfg_option active_gradient_id;
+	enum cow_view_cfg_option inactive_gradient_id;
+	enum cow_view_cfg_option active_image_id;
+	enum cow_view_cfg_option inactive_image_id;
+	size_t	    colour_offset;
+	size_t	    image_offset;
+	size_t	    gradient_offset;
+	size_t	    has_offset;
+};
+extern const struct cow_border_option cow_border_options[];
+int cow_option_button_index(enum cow_view_cfg_option, enum cow_view_cfg_option);
+enum cow_view_cfg_option cow_option_button_id(int, enum cow_view_cfg_option);
+
 #endif

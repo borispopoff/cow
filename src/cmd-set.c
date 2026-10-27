@@ -132,18 +132,7 @@ struct set_container_colour_option {
 	size_t	    has_offset;
 };
 
-struct set_border_edge {
-	const char *name;
-	enum cow_view_cfg_option active_id;
-	enum cow_view_cfg_option inactive_id;
-	enum cow_view_cfg_option active_gradient_id;
-	enum cow_view_cfg_option inactive_gradient_id;
-	enum cow_view_cfg_option active_image_id;
-	enum cow_view_cfg_option inactive_image_id;
-	size_t	    colour_offset;
-	size_t	    image_offset;
-	size_t	    has_offset;
-};
+
 
 static const struct cow_string_choice set_border_style_options[] = {
 	{ "fvwm", COW_BORDER_STYLE_FVWM },
@@ -294,81 +283,7 @@ static const struct set_container_colour_option
 	{ .name = NULL },
 };
 
-static const struct set_border_edge set_border_edges[] = {
-	{ .name = "n", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_N,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_N,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_N,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_N,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_N,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_N,
-	    .colour_offset = offsetof(struct cow_border_colour, n),
-	    .image_offset = offsetof(struct cow_border_colour, image_n),
-	    .has_offset = COW_OPTION_NO_OFFSET },
-	{ .name = "s", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_S,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_S,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_S,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_S,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_S,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_S,
-	    .colour_offset = offsetof(struct cow_border_colour, s),
-	    .image_offset = offsetof(struct cow_border_colour, image_s),
-	    .has_offset = COW_OPTION_NO_OFFSET },
-	{ .name = "e", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_E,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_E,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_E,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_E,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_E,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_E,
-	    .colour_offset = offsetof(struct cow_border_colour, e),
-	    .image_offset = offsetof(struct cow_border_colour, image_e),
-	    .has_offset = COW_OPTION_NO_OFFSET },
-	{ .name = "w", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_W,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_W,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_W,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_W,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_W,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_W,
-	    .colour_offset = offsetof(struct cow_border_colour, w),
-	    .image_offset = offsetof(struct cow_border_colour, image_w),
-	    .has_offset = COW_OPTION_NO_OFFSET },
-	{ .name = "nw", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_NW,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_NW,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_NW,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_NW,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_NW,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_NW,
-	    .colour_offset = offsetof(struct cow_border_colour, nw),
-	    .image_offset = offsetof(struct cow_border_colour, image_nw),
-	    .has_offset = offsetof(struct cow_border_colour, has_nw) },
-	{ .name = "ne", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_NE,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_NE,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_NE,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_NE,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_NE,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_NE,
-	    .colour_offset = offsetof(struct cow_border_colour, ne),
-	    .image_offset = offsetof(struct cow_border_colour, image_ne),
-	    .has_offset = offsetof(struct cow_border_colour, has_ne) },
-	{ .name = "sw", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_SW,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_SW,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_SW,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_SW,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_SW,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_SW,
-	    .colour_offset = offsetof(struct cow_border_colour, sw),
-	    .image_offset = offsetof(struct cow_border_colour, image_sw),
-	    .has_offset = offsetof(struct cow_border_colour, has_sw) },
-	{ .name = "se", .active_id = COW_VIEW_CFG_BORDER_ACTIVE_SE,
-	    .inactive_id = COW_VIEW_CFG_BORDER_INACTIVE_SE,
-	    .active_gradient_id = COW_VIEW_CFG_BORDER_ACTIVE_GRADIENT_SE,
-	    .inactive_gradient_id = COW_VIEW_CFG_BORDER_INACTIVE_GRADIENT_SE,
-	    .active_image_id = COW_VIEW_CFG_BORDER_ACTIVE_IMAGE_SE,
-	    .inactive_image_id = COW_VIEW_CFG_BORDER_INACTIVE_IMAGE_SE,
-	    .colour_offset = offsetof(struct cow_border_colour, se),
-	    .image_offset = offsetof(struct cow_border_colour, image_se),
-	    .has_offset = offsetof(struct cow_border_colour, has_se) },
-	{ .name = NULL },
-};
+
 
 
 static struct cow_view_cfg *
@@ -554,7 +469,7 @@ decor_option_id(const struct cow_option_entry *opt, const char *key)
 			    COW_VIEW_CFG_BORDER_INACTIVE_IMAGE);
 		if (*suffix == '.')
 			suffix++;
-		for (const struct set_border_edge *edge = set_border_edges;
+		for (const struct cow_border_option *edge = cow_border_options;
 		    edge->name != NULL; edge++) {
 			size_t len = strlen(edge->name);
 			if (strcmp(suffix, edge->name) == 0)
@@ -609,57 +524,49 @@ cmd_set_reset_decor_target(struct cmd_q *cmdq)
 static enum cow_view_cfg_option
 button_vector_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_VECTOR +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_VECTOR);
 }
 
 static enum cow_view_cfg_option
 button_image_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_IMAGE +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_IMAGE);
 }
 
 static enum cow_view_cfg_option
 button_active_relief_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_RELIEF +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_RELIEF);
 }
 
 static enum cow_view_cfg_option
 button_inactive_relief_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_RELIEF +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_RELIEF);
 }
 
 static enum cow_view_cfg_option
 button_active_colour_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_COLOUR +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_COLOUR);
 }
 
 static enum cow_view_cfg_option
 button_inactive_colour_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_COLOUR +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_COLOUR);
 }
 
 static enum cow_view_cfg_option
 button_active_fg_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_FG +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_ACTIVE_FG);
 }
 
 static enum cow_view_cfg_option
 button_inactive_fg_option(int idx)
 {
-	return COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_FG +
-	    idx * COW_VIEW_CFG_TITLEBAR_BUTTON_STRIDE;
+	return cow_option_button_id(idx, COW_VIEW_CFG_TITLEBAR_BUTTON_0_INACTIVE_FG);
 }
 
 static bool
@@ -746,7 +653,7 @@ set_option_is_decor(const struct cow_option_entry *opt, const char *key)
 	if (strncmp(key, "border.active.", 14) == 0 ||
 	    strncmp(key, "border.inactive.", 16) == 0) {
 		const char *edge = key + (key[7] == 'a' ? 14 : 16);
-		for (const struct set_border_edge *e = set_border_edges;
+		for (const struct cow_border_option *e = cow_border_options;
 		    e->name != NULL; e++) {
 			size_t len = strlen(e->name);
 			if (strcmp(edge, e->name) == 0 ||
@@ -1517,7 +1424,7 @@ set_border_image(const char *key, const char *val, struct cmd_q *cmdq)
 		    COW_VIEW_CFG_BORDER_INACTIVE_IMAGE, val, cfg, cmdq));
 
 	const char *edge = key + (is_active ? 14 : 16);
-	for (const struct set_border_edge *opt = set_border_edges;
+	for (const struct cow_border_option *opt = cow_border_options;
 	    opt->name != NULL; opt++) {
 		size_t len = strlen(opt->name);
 		if (strncmp(edge, opt->name, len) != 0 ||
@@ -1685,7 +1592,7 @@ set_border_gradient(const char *key, const char *val, struct cmd_q *cmdq)
 		g = cow_border_gradient_for_option(bc, id);
 	} else {
 		const char *edge = key + (is_active ? 14 : 16);
-		for (const struct set_border_edge *opt = set_border_edges;
+		for (const struct cow_border_option *opt = cow_border_options;
 		    opt->name != NULL; opt++) {
 			size_t len = strlen(opt->name);
 			if (strncmp(edge, opt->name, len) == 0 &&
@@ -1871,8 +1778,8 @@ set_border_colour(const char *key, const char *val, struct cmd_q *cmdq)
 	}
 
 	const char *edge = key + (is_active ? 14 : 16);
-	const struct set_border_edge *edge_opt = NULL;
-	for (const struct set_border_edge *opt = set_border_edges;
+	const struct cow_border_option *edge_opt = NULL;
+	for (const struct cow_border_option *opt = cow_border_options;
 	    opt->name != NULL; opt++) {
 		if (strcmp(edge, opt->name) == 0) {
 			edge_opt = opt;
