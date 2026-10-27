@@ -171,4 +171,3 @@ application_select(cJSON *catalogue, const char *category,
 	}
 	return best;
 }
-

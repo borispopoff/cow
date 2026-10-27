@@ -543,6 +543,14 @@ module_client_test = executable('test-module-client',
 )
 test('module-client', module_client_test)
 
+module_status_test = executable('test-module-status',
+    'tests/module-status.c',
+    include_directories: include_dirs,
+    dependencies: support_events_dep,
+)
+test('module-status', module_status_test)
+
+
 icon_placement_test = executable('test-icon-placement',
     'tests/icon-placement.c',
     'src/icon_placement.c',

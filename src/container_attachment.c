@@ -251,4 +251,3 @@ cow_container_attach(struct cow_view *host, struct cow_view *view,
 	cow_update_request(COW_UPDATE_MANAGE | COW_UPDATE_STATUS);
 	return true;
 }
-

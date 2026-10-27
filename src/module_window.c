@@ -1,4 +1,5 @@
 #include <limits.h>
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 #include "cow/json_util.h"
@@ -69,10 +70,17 @@ cow_module_window_parse(struct cow_module_window_state *window,
 	BOOLEAN(container_hidden);
 	BOOLEAN(attachment_visible);
 #undef BOOLEAN
-	if (cJSON_HasObjectItem(item, "raise_seq") &&
-	    (!cow_json_get_int(item, "raise_seq", &next.raise_seq) ||
-		next.raise_seq < 0))
-		return false;
+	const cJSON *sequence = cJSON_GetObjectItemCaseSensitive(item, "raise_seq");
+	if (sequence != NULL) {
+		/* The WM starts this unsigned counter near UINT64_MAX / 2.
+		 * Its JSON number is approximate; stack_order is the exact rank.
+		 */
+		double value = sequence->valuedouble;
+		if (!cJSON_IsNumber(sequence) || !isfinite(value) ||
+		    value < 0 || value >= 0x1p64 || trunc(value) != value)
+			return false;
+		next.raise_seq = (uint64_t)value;
+	}
 	if (cJSON_HasObjectItem(item, "frame_x") ||
 	    cJSON_HasObjectItem(item, "frame_y") ||
 	    cJSON_HasObjectItem(item, "frame_width") ||

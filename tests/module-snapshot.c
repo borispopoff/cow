@@ -72,6 +72,7 @@ make_snapshot(void)
 		snprintf(id, sizeof(id), "window-%d", i);
 		cJSON_AddStringToObject(window, "id", id);
 		cJSON_AddStringToObject(window, "app_id", "test");
+		cJSON_AddNumberToObject(window, "raise_seq", 0x1p63);
 		cJSON_AddBoolToObject(window, "container_hidden", i == 0);
 		cJSON_AddNumberToObject(window, "width", 800);
 		cJSON_AddNumberToObject(window, "height", 600);

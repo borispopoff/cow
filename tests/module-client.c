@@ -17,6 +17,14 @@ static struct bufferevent *peers[3];
 static int		   accepted, completed, ticks;
 
 static void
+reply_fragment(evutil_socket_t fd, short events, void *data)
+{
+	(void)fd;
+	(void)events;
+	assert(bufferevent_write(data, "true}\n", 6) == 0);
+}
+
+static void
 server_read(struct bufferevent *bev, void *data)
 {
 	(void)data;
@@ -25,9 +33,12 @@ server_read(struct bufferevent *bev, void *data)
 		char *line = evbuffer_readln(input, NULL, EVBUFFER_EOL_LF);
 		if (!line)
 			return;
-		if (!strcmp(line, "second"))
-			assert(
-			    bufferevent_write(bev, "{\"ok\":true}\n", 12) == 0);
+		if (!strcmp(line, "second")) {
+			assert(bufferevent_write(bev, "{\"ok\":", 6) == 0);
+			struct timeval delay = { .tv_usec = 10000 };
+			assert(event_base_once(base, -1, EV_TIMEOUT, reply_fragment,
+			    bev, &delay) == 0);
+		}
 		free(line);
 	}
 }

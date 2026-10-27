@@ -1,6 +1,7 @@
 #ifndef COW_MODULE_WINDOW_H
 #define COW_MODULE_WINDOW_H
 #include <stdbool.h>
+#include <stdint.h>
 #include "cow/cow_box.h"
 #include "cJSON.h"
 
@@ -19,7 +20,7 @@ struct cow_module_window_state {
 	bool	       has_frame;
 	bool	       has_extents;
 	int	       frame_left, frame_top, frame_right, frame_bottom;
-	long long      raise_seq;
+	uint64_t       raise_seq;
 	char	       output[128];
 	char	       icon[1024];
 	int	       desk;

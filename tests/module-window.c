@@ -18,6 +18,16 @@ main(void)
 	assert(!window.has_frame && window.raise_seq == 4294967297LL);
 	assert(!strcmp(window.attachment_host, "host") &&
 	    window.attachment_visible);
+	/* Real WM sequences are unsigned and start at the signed boundary. */
+	cJSON *sequence = cJSON_GetObjectItem(json, "raise_seq");
+	cJSON_SetNumberValue(sequence, 0x1p63);
+	assert(cow_module_window_parse(&window, json));
+	assert(window.raise_seq == (UINT64_C(1) << 63));
+	cJSON_SetNumberValue(sequence, 0x1p64);
+	assert(!cow_module_window_parse(&window, json));
+	cJSON_SetNumberValue(sequence, -1);
+	assert(!cow_module_window_parse(&window, json));
+	cJSON_SetNumberValue(sequence, 0x1p63);
 	int left, top, extra_w, extra_h;
 	assert(!cow_module_window_extents(&window, &left, &top, &extra_w,
 	    &extra_h));

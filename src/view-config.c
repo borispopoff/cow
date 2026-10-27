@@ -559,4 +559,3 @@ cow_view_cfg_fini(struct cow_view_cfg *cfg)
 	cfg->icon_image		= NULL;
 	cfg->icon_format	= NULL;
 }
-

@@ -511,4 +511,3 @@ view_icon_destroy(struct cow_view *view)
 		view->icon_surface = NULL;
 	}
 }
-

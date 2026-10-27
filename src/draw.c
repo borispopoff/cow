@@ -146,4 +146,3 @@ cow_draw_relieve_rect(struct cow_pixbuf *p, int x, int y, int w, int h,
 			    br_right);
 	}
 }
-

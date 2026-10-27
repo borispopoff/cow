@@ -66,7 +66,8 @@ struct win {
 	int extra_w, extra_h, left, top;
 	int   content_w;
 	int   content_h;
-	long long raise_seq; /* tie-breaker for stable order */
+	uint64_t raise_seq; /* compatibility fallback for old records */
+	int stack_order;
 };
 
 static char *
@@ -482,6 +483,7 @@ collect_candidates(cJSON *windows, const struct opts *opts, int target_desk,
   arr[n].content_w = record.w;
   arr[n].content_h = record.h;
   arr[n].raise_seq = record.raise_seq;
+  arr[n].stack_order = record.stack_order;
 		n++;
 	}
 
@@ -507,6 +509,8 @@ cmp_raise_seq(const void *a, const void *b)
 {
 	const struct win *wa = a;
 	const struct win *wb = b;
+	if (wa->stack_order != wb->stack_order)
+		return wa->stack_order < wb->stack_order ? -1 : 1;
 	if (wa->raise_seq < wb->raise_seq)
 		return -1;
 	if (wa->raise_seq > wb->raise_seq)

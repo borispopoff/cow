@@ -193,4 +193,3 @@ iconman_group_key(const win_t *w, char *buf, size_t bufsz,
 	}
 	return w->id;
 }
-

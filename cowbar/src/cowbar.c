@@ -46,6 +46,7 @@
 #include <unistd.h>
 
 #include "cow/module.h"
+#include "cow/module_status.h"
 #include "cow/module_config.h"
 #include "cow/module_output.h"
 #include "cow/attrs.h"
@@ -883,29 +884,33 @@ main(int argc, char *argv[])
 		return 1;
 	}
 
-	FILE *f = fdopen(sockfd, "r");
-	if (f == NULL) {
-		perror("cowbar: fdopen");
-		close(sockfd);
-		close(reload_pipe[0]);
-		close(reload_pipe[1]);
-		config_free(&config);
-		return 1;
-	}
-	setvbuf(f, NULL, _IONBF, 0);
-
 	char *line = NULL;
-	size_t line_capacity = 0;
+	size_t line_capacity = 0, line_length = 0;
+	int flags = fcntl(sockfd, F_GETFL, 0);
+	if (flags < 0 || fcntl(sockfd, F_SETFL, flags | O_NONBLOCK) < 0) {
+		close(sockfd);
+		sockfd = -1;
+	}
 	char *last_line = NULL;
 	char *last_language = NULL;
 	for (;;) {
+		if (sockfd < 0) {
+			sockfd = cow_module_status_connect_quiet(PROG);
+			if (sockfd >= 0) {
+				flags = fcntl(sockfd, F_GETFL, 0);
+				if (flags < 0 || fcntl(sockfd, F_SETFL, flags | O_NONBLOCK) < 0) {
+					close(sockfd);
+					sockfd = -1;
+				}
+			}
+		}
 		struct pollfd fds[] = {
 			{ .fd = sockfd, .events = POLLIN },
 			{ .fd = reload_pipe[0], .events = POLLIN },
 		};
 		int ready;
 		do {
-			ready = poll(fds, 2, -1);
+			ready = poll(fds, 2, sockfd < 0 ? 1000 : -1);
 		} while (ready < 0 && errno == EINTR);
 		if (ready < 0) {
 			fprintf(stderr, "%s: poll: %s\n", PROG, strerror(errno));
@@ -931,29 +936,62 @@ main(int argc, char *argv[])
 			}
 		}
 
-		if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL))
-			break;
-		if (!(fds[0].revents & POLLIN))
+		if (!(fds[0].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)))
 			continue;
-		ssize_t line_length = getline(&line, &line_capacity, f);
-		if (line_length < 0)
-			break;
-		if (line_length > 0 && line[line_length - 1] == '\n')
-			line[--line_length] = '\0';
-		if (!process_state(line, waybar_mod, output_filter, field,
-		    show_names, &last_language))
+		/* Read a bounded chunk, then return to poll so SIGHUP remains
+		 * responsive even when a peer withholds the rest of a line.
+		 */
+		char chunk[8192];
+		ssize_t count = read(sockfd, chunk, sizeof(chunk));
+		if (count < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
 			continue;
-		char *copy = strdup(line);
-		if (copy != NULL) {
-			free(last_line);
-			last_line = copy;
+		bool disconnect = count <= 0;
+		for (ssize_t i = 0; i < count; i++) {
+			if (chunk[i] == '\n') {
+				if (line == NULL)
+					continue;
+				line[line_length] = '\0';
+				if (process_state(line, waybar_mod, output_filter, field,
+				    show_names, &last_language)) {
+					char *copy = strdup(line);
+					if (copy != NULL) {
+						free(last_line);
+						last_line = copy;
+					}
+				}
+				line_length = 0;
+				continue;
+			}
+			if (line_length == COW_MODULE_STATUS_MAX_LINE) {
+				disconnect = true;
+				break;
+			}
+			if (line_length + 1 >= line_capacity) {
+				size_t capacity = line_capacity ? line_capacity * 2 : 8192;
+				if (capacity > COW_MODULE_STATUS_MAX_LINE + 1)
+					capacity = COW_MODULE_STATUS_MAX_LINE + 1;
+				char *next = realloc(line, capacity);
+				if (next == NULL) {
+					disconnect = true;
+					break;
+				}
+				line = next;
+				line_capacity = capacity;
+			}
+			line[line_length++] = chunk[i];
+		}
+		if (disconnect) {
+			close(sockfd);
+			sockfd = -1;
+			line_length = 0;
 		}
 	}
 
 	free(last_line);
 	free(line);
 	cJSON_free(last_language);
-	fclose(f);
+	if (sockfd >= 0)
+		close(sockfd);
 	close(reload_pipe[0]);
 	close(reload_pipe[1]);
 	config_free(&config);

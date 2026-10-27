@@ -83,6 +83,7 @@ struct view_info {
 	int	 title_thickness;
 	int	 border_width;
 	uint64_t raise_seq;
+	int stack_order;
 	char	 squeeze_mode[16];
 	char	 squeeze_justify[16];
 	int	 frame_x, frame_y, frame_w, frame_h;
@@ -271,7 +272,8 @@ fetch_views(void)
 		v->use_ssd	   = get_jbool(w, "use_ssd");
 		v->title_thickness = get_jnum(w, "title_thickness", 0);
 		v->border_width	   = get_jnum(w, "border_width", 0);
-		v->raise_seq	   = (uint64_t)record.raise_seq;
+		v->raise_seq	   = record.raise_seq;
+		v->stack_order = record.stack_order;
 
 		cJSON *sq = cJSON_GetObjectItem(w, "squeeze");
 		cow_json_copy_string(sq, "mode", v->squeeze_mode,
@@ -335,12 +337,8 @@ draw_overlay_all(void)
 static int
 hit_test(int gx, int gy)
 {
-	/*
-	 * Return the topmost window at (gx, gy).  Topmost = the matching
-	 * view with the highest raise_seq.  cow increments raise_seq
-	 * every time a view is raised to top, so this correctly reflects
-	 * stacking order regardless of the order 'show -a window' returns
-	 * views in.
+	/* Prefer the exact stacking rank; the legacy serial loses precision
+	 * when represented as a JSON double.
 	 */
 	int	 best	 = -1;
 	uint64_t best_rs = 0;
@@ -353,7 +351,8 @@ hit_test(int gx, int gy)
 		if (gx >= v->frame_x + v->frame_w ||
 		    gy >= v->frame_y + v->frame_h)
 			continue;
-		if (best < 0 || v->raise_seq >= best_rs) {
+		if (best < 0 || v->stack_order > views[best].stack_order ||
+		    (v->stack_order == views[best].stack_order && v->raise_seq >= best_rs)) {
 			best	= i;
 			best_rs = v->raise_seq;
 		}
