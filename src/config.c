@@ -22,6 +22,7 @@
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+#include <cJSON.h>
 
 #include "cow/alias.h"
 #include "cow/background.h"
@@ -376,6 +377,7 @@ cow_config_create(void)
 	wl_list_init(&config->mouse_bindings);
 	wl_list_init(&config->decoration_bindings);
 	wl_list_init(&config->aliases);
+	config->variables = cJSON_CreateObject();
 	wl_list_init(&config->output_backgrounds);
 	wl_list_init(&config->page_backgrounds);
 	wl_list_init(&config->configured_commands);
@@ -430,6 +432,7 @@ cow_config_destroy(struct cow_config *config)
 {
 	if (config == NULL)
 		return;
+	cJSON_Delete(config->variables);
 
 	config_decor_free(config);
 	cow_icon_placement_config_fini(config);

@@ -516,6 +516,7 @@ struct cow_config {
 	struct wl_list mouse_bindings;	    /* cow_mouse_binding_entry.link */
 	struct wl_list decoration_bindings; /* cow_dec_binding_entry.link */
 	struct wl_list aliases;		    /* cow_alias.link */
+	struct cJSON *variables;             /* Non-exported configuration strings. */
 };
 
 extern struct cow_config *cow_config;

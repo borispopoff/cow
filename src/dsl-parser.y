@@ -103,6 +103,7 @@ struct dsl_source_spec {
 %token TRUE_LIT FALSE_LIT NIL_LIT
 %token <src> SOURCE_NAME
 %token <str> IDENT STRING_LIT RAW_STRING RAW_CONT CMD_VERB
+%token <str> VARIABLE VARIABLE_CONT
 %token <num> NUMBER_LIT
 %token <cmp> CMP_OP
 %token INTERP_BEGIN INTERP_CONT_BEGIN INTERP_END
@@ -263,6 +264,18 @@ cmd_stmt
 			dsl_cmd_str_push_raw(ctx->ast, $$, $2);
 			xfree($2);
 		}
+	| cmd_stmt VARIABLE
+		{
+			$$ = $1;
+			dsl_cmd_variable(ctx->ast, $$, $2, false);
+			xfree($2);
+		}
+	| cmd_stmt VARIABLE_CONT
+		{
+			$$ = $1;
+			dsl_cmd_variable(ctx->ast, $$, $2, true);
+			xfree($2);
+		}
 	| cmd_stmt INTERP_BEGIN expr INTERP_END
 		{
 			$$ = $1;
@@ -317,6 +330,12 @@ str_piece
 			if (ctx->current_cmd != NULL)
 				dsl_cmd_str_push_raw(ctx->ast,
 				    ctx->current_cmd, $1);
+			xfree($1);
+		}
+	| VARIABLE_CONT
+		{
+			if (ctx->current_cmd != NULL)
+				dsl_cmd_variable(ctx->ast, ctx->current_cmd, $1, true);
 			xfree($1);
 		}
 	| INTERP_BEGIN expr INTERP_END

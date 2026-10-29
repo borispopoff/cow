@@ -292,8 +292,9 @@ cow_ipc_load_file(const char *path, int client_fd, struct cmd_q *parent)
 	if (f == NULL)
 		return false;
 
-	/* Build a command queue from all config lines.
-	 * exec commands are deferred internally by cmd_exec_exec. */
+	/* Parse and execute in order so variable definitions affect later lines.
+	 * exec commands are deferred internally by cmd_exec_exec.
+	 */
 	struct cmd_q *cmdq = cmdq_new();
 	cmdq->client_fd	   = client_fd;
 
@@ -357,7 +358,7 @@ cow_ipc_load_file(const char *path, int client_fd, struct cmd_q *parent)
 		if (cmdlist == NULL)
 			continue;
 
-		cmdq_append(cmdq, cmdlist);
+		cmdq_run(cmdq, cmdlist);
 		cmd_list_free(cmdlist);
 	}
 	if (cmd_len > 0) {
@@ -370,8 +371,6 @@ cow_ipc_load_file(const char *path, int client_fd, struct cmd_q *parent)
 
 	fclose(f);
 
-	/* Execute all queued commands */
-	cmdq_continue(cmdq);
 	if (parent != NULL)
 		cmdq_move_causes(parent, cmdq);
 	else {

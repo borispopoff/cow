@@ -243,6 +243,76 @@ main(int argc, char **argv)
 	xfree(subdir);
 	xfree(child);
 	xfree(leaf);
+	write_config(user,
+	    "setenv COW_TEST_VALUE 81\n"
+	    "set step ${COW_TEST_VALUE}\n"
+	    "define count ${COW_TEST_VALUE}\n"
+	    "define literal '${COW_TEST_VALUE}'\n"
+	    "define punct 'a b; # { }'\n"
+	    "define copied \"$[punct]\"\n"
+	    "define semi 'literal;'\n"
+	    "define semi_copy $[semi]\n"
+	    "define UPPER upper\n"
+	    "define upper lower\n"
+	    "define deferred 83\n"
+	    "define indirect '$[next]'\n"
+	    "define next foot\n"
+	    "define indirect_copy $[indirect]\n"
+	    "alias variable_test script { set step $[deferred] }\n"
+	    "script {\n"
+	    "    setenv COW_TEST_VALUE 82\n"
+	    "    set step ${COW_TEST_VALUE}\n"
+	    "    define count $[count]0\n"
+	    "    define double \"prefix-${COW_TEST_VALUE}-suffix\"\n"
+	    "    define single '${COW_TEST_VALUE}'\n"
+	    "    define escaped \"\\${COW_TEST_VALUE}\"\n"
+	    "    define empty ${COW_TEST_UNDEFINED}\n"
+	    "    define script_copy \"$[indirect]\"\n"
+	    "}\n"
+	    "define deferred 84\n"
+	    "variable_test\n"
+	    "unsetenv COW_TEST_VALUE\n");
+	CHECK(unsetenv("COW_TEST_UNDEFINED") == 0);
+	CHECK(cow_ipc_load_config(NULL, user));
+	CHECK(cow_config->step == 84);
+	CHECK(getenv("COW_TEST_VALUE") == NULL);
+	CHECK(strcmp(cmd_variable_get("count", true), "810") == 0);
+	CHECK(strcmp(cmd_variable_get("literal", true), "${COW_TEST_VALUE}") == 0);
+	CHECK(strcmp(cmd_variable_get("copied", true), "a b; # { }") == 0);
+	CHECK(strcmp(cmd_variable_get("double", true), "prefix-82-suffix") == 0);
+	CHECK(strcmp(cmd_variable_get("single", true), "${COW_TEST_VALUE}") == 0);
+	CHECK(strcmp(cmd_variable_get("escaped", true), "${COW_TEST_VALUE}") == 0);
+	CHECK(strcmp(cmd_variable_get("empty", true), "") == 0);
+	CHECK(strcmp(cmd_variable_get("semi_copy", true), "literal;") == 0);
+	CHECK(strcmp(cmd_variable_get("UPPER", true), "upper") == 0);
+	CHECK(strcmp(cmd_variable_get("upper", true), "lower") == 0);
+	CHECK(strcmp(cmd_variable_get("indirect_copy", true), "$[next]") == 0);
+	CHECK(strcmp(cmd_variable_get("script_copy", true), "$[next]") == 0);
+	char *variables_config = cow_config_commands_string(cow_config);
+	write_config(user, variables_config);
+	xfree(variables_config);
+	reset();
+	CHECK(cow_ipc_load_config(NULL, user));
+	CHECK(strcmp(cmd_variable_get("literal", true), "${COW_TEST_VALUE}") == 0);
+	write_config(user, "undefine literal\n");
+	CHECK(cow_ipc_load_config(NULL, user));
+	CHECK(cmd_variable_get("literal", true) == NULL);
+	const char *invalid_variables[] = {
+	    "setenv 1INVALID value", "unsetenv INVALID=NAME",
+	    "define invalid-name value", "undefine invalid-name",
+	};
+	for (size_t i = 0; i < sizeof invalid_variables / sizeof invalid_variables[0]; i++) {
+		struct cmd_list *list = NULL;
+		char *cause = NULL;
+		CHECK(cmd_string_parse(invalid_variables[i], &list, NULL, 0, &cause) == 0);
+		struct cmd_q *queue = cmdq_new();
+		queue->client_fd = -1;
+		cmdq_run(queue, list);
+		CHECK(queue->failed);
+		cmdq_free(queue);
+		cmd_list_free(list);
+		xfree(cause);
+	}
 	write_config(defaults,
 	    "set step 10\n"
 	    "bind L+a winops -i\n"

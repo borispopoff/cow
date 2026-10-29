@@ -189,6 +189,14 @@ DEC	[0-9]+\.[0-9]+
 	"#"[^\n]*		{ /* line comment */ }
 }
 
+<CMDARG,CMDSTR>\$\{[^}\n]*\}|\$\[[^]\n]*\] {
+				bool continuation = YY_START == CMDSTR ||
+				    yyextra->cmd_arg_continuation;
+				yyextra->cmd_arg_continuation = true;
+				yylval->str = xstrdup(yytext);
+				return (continuation ? VARIABLE_CONT : VARIABLE);
+			}
+
 <CMDARG>{
 	[ \t]+			{ yyextra->cmd_arg_continuation = false; }
 	\n			{
@@ -229,7 +237,7 @@ DEC	[0-9]+\.[0-9]+
 				yy_pop_state(yyscanner);
 				yyless(0);
 			}
-	[^ \t\n;#{}\"']+		{
+	[^ \t\n;#{}\"'$]+|\$		{
 				bool continuation = yyextra->cmd_arg_continuation;
 				yyextra->cmd_arg_continuation = true;
 				yylval->str = xstrdup(yytext);
@@ -361,6 +369,10 @@ DEC	[0-9]+\.[0-9]+
 }
 
 <CMDSTR>{
+	\\\$			{
+				yylval->str = xstrdup("$");
+				return (RAW_STRING);
+			}
 	\"			{
 				yy_pop_state(yyscanner);
 				return (STR_END);
@@ -391,7 +403,7 @@ DEC	[0-9]+\.[0-9]+
 				yy_pop_state(yyscanner);
 				return (STR_END);
 			}
-	[^\\\"#\n]+		{
+	[^\\\"#$\n]+		{
 				yylval->str = xstrdup(yytext);
 				return (RAW_STRING);
 			}

@@ -711,6 +711,64 @@ Executed commands are saved in their new
 form by **show config -f config**. Stored script and binding bodies retain
 their original text.
 
+## setenv NAME VALUE | unsetenv NAME
+
+Set or remove an environment variable in CoW. Newly launched applications
+inherit the resulting environment; already-running applications are unchanged.
+Reference a variable as **${NAME}** in command arguments.
+
+    setenv SPECIFIC_BIN_DIR /opt/my-apps/bin
+    bind L+Return exec ${SPECIFIC_BIN_DIR}/terminal
+    unsetenv SPECIFIC_BIN_DIR
+
+## define NAME VALUE | undefine NAME
+
+Define or remove a CoW-local string. Defining an existing name replaces its value.
+Reference it as **$[NAME]**. These strings are shared by configs,
+bindings and scripts, but are not exported to applications. They are separate
+from script-local **let** variables.
+
+    define CONF_DIR ${HOME}/.config/cow
+    include $[CONF_DIR]/keybinds
+
+Names are case-sensitive and use letters, digits and underscores, beginning
+with a letter or underscore. Undefined names expand to an empty string. The
+commands can also be sent through **moocow**(1), and are included in **show
+config -f config**.
+
+### Variable expansion
+
+References expand in unquoted and double-quoted arguments. Single quotes
+preserve them literally; inside double quotes, **\\$** escapes a dollar sign.
+Values remain part of the same argument, even when they contain whitespace or
+command punctuation. Values are not expanded recursively. **$NAME** and shell
+parameter operators such as **${NAME:-fallback}** are not CoW syntax; quote
+shell commands literally when they need those forms.
+
+For example, **define A '$[B]'** stores the literal reference. Expanding
+**$[A]** produces **$[B]**, not the value of **B**. This also applies to
+references expanded inside script command arguments.
+
+Config commands are read and executed in order. References in a command line
+expand before that line executes, including all commands in a semicolon chain.
+Set a variable on a separate preceding line to use its new value. Inside
+**script** blocks, command-argument references expand as each statement runs,
+including on each loop iteration. They are not DSL expressions.
+
+Binding arguments normally expand when the binding is defined. Use a script
+block, or single-quote the complete action, to read the value when invoked:
+
+    define move_step 25
+    bind L+a 'set step $[move_step]'
+    bind L+b script {
+        set step $[move_step]
+    }
+
+For expansion by CoW through **moocow**, pass a single command string so that
+neither the shell nor moocow's argument quoting interprets the reference:
+
+    moocow 'include ${HOME}/.config/cow/keybinds'
+
 ## alias \[-p PARAM,...\] name command ... \| alias -d name
 
 Define *name* as an alias for a CoW command. An alias can be used anywhere a

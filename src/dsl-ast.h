@@ -92,6 +92,7 @@ struct dsl_node;
  */
 struct dsl_arg_piece {
 	bool is_raw;
+	bool is_variable;
 	union {
 		char		*raw;
 		struct dsl_node *interp;
@@ -271,6 +272,7 @@ void dsl_list_append_node(struct dsl_ast *, struct dsl_node *list,
  */
 void dsl_cmd_append_raw(struct dsl_ast *, struct dsl_node *cmd,
     const char *raw);
+void dsl_cmd_variable(struct dsl_ast *, struct dsl_node *, const char *, bool);
 void dsl_cmd_append_interp(struct dsl_ast *, struct dsl_node *cmd,
     struct dsl_node *expr);
 

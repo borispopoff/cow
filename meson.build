@@ -49,6 +49,7 @@ srcs = [
     'src/cmd-icon.c',
     'src/cmd-icon-placement.c',
     'src/cmd-include.c',
+    'src/cmd-variable.c',
     'src/cmd-keyboard-layout.c',
     'src/cmd-list.c',
     'src/cmd-menu.c',

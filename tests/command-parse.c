@@ -25,6 +25,12 @@
 static int    captured_argc;
 static char **captured_argv;
 
+const char *
+cmd_variable_get(const char *name, bool local)
+{
+	return local ? NULL : getenv(name);
+}
+
 struct cmd_list *
 cmd_list_parse(int argc, char **argv, __unused const char *file,
     __unused u_int line, __unused char **cause)
@@ -96,6 +102,15 @@ check_terminator(const char *command, enum cow_cmd_scan_result expected)
 int
 main(void)
 {
+	if (setenv("COW_TEST_VARIABLE", "two words # \"{};", 1) != 0)
+		abort();
+	static const char *const variable[] = {
+		"nop", "two words # \"{};tail", "${COW_TEST_VARIABLE}",
+		"two words # \"{};tail",
+	};
+	check("nop ${COW_TEST_VARIABLE}tail '${COW_TEST_VARIABLE}' "
+	    "\"${COW_TEST_VARIABLE}tail\"", 4, variable);
+	unsetenv("COW_TEST_VARIABLE");
 	static const char *const script[] = { "script", "{}" };
 	static const char *const adjacent[] = { "script", "{}", "nop" };
 	static const char *const rule[] = {

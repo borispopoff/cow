@@ -36,13 +36,56 @@ int   cmd_string_getc(const char *, size_t *);
 void  cmd_string_ungetc(size_t *);
 void  cmd_string_copy(char **, char *, size_t *);
 char *cmd_string_string(const char *, size_t *, char, int);
-static void cmd_string_add_arg(char ***, int *, char **, size_t *);
+static void cmd_string_add_arg(char ***, int *, char **, size_t *, bool);
+
+bool
+cmd_variable_name_valid(const char *name)
+{
+	if (!(name[0] == '_' || (name[0] >= 'A' && name[0] <= 'Z') ||
+	    (name[0] >= 'a' && name[0] <= 'z')))
+		return false;
+	return strspn(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	    "abcdefghijklmnopqrstuvwxyz0123456789_") == strlen(name);
+}
+
+/* Consume a reference after '$', returning literal '$' for other forms. */
+char *
+cmd_string_variable(const char *s, size_t *pos)
+{
+	size_t start = *pos;
+	bool local = s[start] == '[';
+	if (s[start] != '{' && !local)
+		return xstrdup("$");
+	const char *end = strchr(s + start + 1, local ? ']' : '}');
+	if (end == NULL)
+		return NULL;
+	size_t length = end - s - start - 1;
+	char *name = xmalloc(length + 1);
+	memcpy(name, s + start + 1, length);
+	name[length] = '\0';
+	if (!cmd_variable_name_valid(name)) {
+		xfree(name);
+		return NULL;
+	}
+	const char *value = cmd_variable_get(name, local);
+	char *copy = xstrdup(value != NULL ? value : "");
+	xfree(name);
+	*pos = end - s + 1;
+	return copy;
+}
 
 static void
-cmd_string_add_arg(char ***argv, int *argc, char **buf, size_t *len)
+cmd_string_add_arg(char ***argv, int *argc, char **buf, size_t *len,
+    bool literal_end)
 {
 	if (*buf == NULL)
 		return;
+	/* cmd_list_parse uses a trailing ';' as a separator. */
+	if (literal_end && *len > 0 && (*buf)[*len - 1] == ';') {
+		*buf = xrealloc(*buf, 1, *len + 1);
+		(*buf)[*len - 1] = '\\';
+		(*buf)[(*len)++] = ';';
+	}
 
 	*buf = xrealloc(*buf, 1, *len + 1);
 	(*buf)[*len] = '\0';
@@ -82,6 +125,7 @@ cmd_string_parse(const char *s, struct cmd_list **cmdlist, const char *file,
 	int    ch, i, argc, rval;
 	char **argv, *buf, *t;
 	size_t len;
+	bool literal_end = false;
 
 	argv = NULL;
 	argc = 0;
@@ -102,11 +146,19 @@ cmd_string_parse(const char *s, struct cmd_list **cmdlist, const char *file,
 			if ((t = cmd_string_string(s, &p, '\'', 0)) == NULL)
 				goto error;
 			cmd_string_copy(&buf, t, &len);
+			literal_end = true;
 			break;
 		case '"':
 			if ((t = cmd_string_string(s, &p, '"', 1)) == NULL)
 				goto error;
 			cmd_string_copy(&buf, t, &len);
+			literal_end = true;
+			break;
+		case '$':
+			if ((t = cmd_string_variable(s, &p)) == NULL)
+				goto error;
+			cmd_string_copy(&buf, t, &len);
+			literal_end = true;
 			break;
 		case '{': {
 			size_t start = p - 1, end;
@@ -115,7 +167,8 @@ cmd_string_parse(const char *s, struct cmd_list **cmdlist, const char *file,
 			 * A brace group starts a new argument even when it is
 			 * adjacent to the preceding command name.
 			 */
-			cmd_string_add_arg(&argv, &argc, &buf, &len);
+			cmd_string_add_arg(&argv, &argc, &buf, &len, literal_end);
+			literal_end = false;
 			if (cow_cmd_find_matching_brace(s + start,
 				strlen(s + start), &end) !=
 			    COW_CMD_SCAN_COMPLETE)
@@ -124,7 +177,7 @@ cmd_string_parse(const char *s, struct cmd_list **cmdlist, const char *file,
 			memcpy(buf + len, s + start, end + 1);
 			len += end + 1;
 			p = start + end + 1;
-			cmd_string_add_arg(&argv, &argc, &buf, &len);
+			cmd_string_add_arg(&argv, &argc, &buf, &len, false);
 			break;
 		}
 		case '#':
@@ -135,7 +188,8 @@ cmd_string_parse(const char *s, struct cmd_list **cmdlist, const char *file,
 		case EOF:
 		case ' ':
 		case '\t':
-			cmd_string_add_arg(&argv, &argc, &buf, &len);
+			cmd_string_add_arg(&argv, &argc, &buf, &len, literal_end);
+			literal_end = false;
 
 			if (ch != EOF)
 				break;
@@ -151,6 +205,7 @@ cmd_string_parse(const char *s, struct cmd_list **cmdlist, const char *file,
 			rval = 0;
 			goto out;
 		default:
+			literal_end = false;
 			if (len >= SIZE_MAX - 2)
 				goto error;
 
@@ -203,6 +258,15 @@ cmd_string_string(const char *s, size_t *p, char endch, int esc)
 		switch (ch) {
 		case EOF:
 			goto error;
+		case '$':
+			if (esc) {
+				char *value = cmd_string_variable(s, p);
+				if (value == NULL)
+					goto error;
+				cmd_string_copy(&buf, value, &len);
+				continue;
+			}
+			break;
 		case '\\':
 			if (!esc)
 				break;

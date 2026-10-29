@@ -362,6 +362,16 @@ dsl_cmd_append_raw(struct dsl_ast *ast, struct dsl_node *cmd, const char *raw)
 }
 
 void
+dsl_cmd_variable(struct dsl_ast *ast, struct dsl_node *cmd, const char *raw,
+    bool continuation)
+{
+	struct dsl_cmd_arg *arg = continuation ?
+	    &cmd->u.cmd.args[cmd->u.cmd.n - 1] : cmd_grow_args(ast, cmd);
+	arg_push_piece(ast, arg, true, raw, NULL);
+	arg->pieces[arg->n - 1].is_variable = true;
+}
+
+void
 dsl_cmd_append_interp(struct dsl_ast *ast, struct dsl_node *cmd,
     struct dsl_node *expr)
 {

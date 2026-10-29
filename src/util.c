@@ -75,7 +75,7 @@ command_arg_needs_quotes(const char *s)
 	for (; *s != '\0'; s++) {
 		unsigned char ch = (unsigned char)*s;
 		if (isspace(ch) || ch == '"' || ch == '\'' || ch == '\\' ||
-		    ch == '#' || ch == ';' || ch == '{' || ch == '}')
+		    ch == '#' || ch == ';' || ch == '{' || ch == '}' || ch == '$')
 			return (true);
 	}
 	return (false);
@@ -92,6 +92,7 @@ command_arg_quoted_len(const char *s)
 		switch (*s) {
 		case '\\':
 		case '"':
+		case '$':
 		case '\n':
 		case '\r':
 		case '\t':
@@ -117,6 +118,10 @@ command_arg_quote(char *dst, const char *s)
 	*dst++ = '"';
 	for (; *s != '\0'; s++) {
 		switch (*s) {
+		case '$':
+			*dst++ = '\\';
+			*dst++ = '$';
+			break;
 		case '\\':
 			*dst++ = '\\';
 			*dst++ = '\\';

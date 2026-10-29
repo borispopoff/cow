@@ -283,6 +283,14 @@ extern struct cmd_entry cmd_focus_entry;
 extern struct cmd_entry cmd_icon_reset_entry;
 extern struct cmd_entry cmd_icon_placement_entry;
 extern struct cmd_entry cmd_include_entry;
+extern struct cmd_entry cmd_setenv_entry;
+extern struct cmd_entry cmd_unsetenv_entry;
+extern struct cmd_entry cmd_define_entry;
+extern struct cmd_entry cmd_undefine_entry;
+
+bool cmd_variable_name_valid(const char *);
+const char *cmd_variable_get(const char *, bool);
+char *cmd_string_variable(const char *, size_t *);
 extern struct cmd_entry cmd_keyboard_layout_entry;
 extern struct cmd_entry cmd_send_key_entry;
 extern struct cmd_entry cmd_desk_entry;

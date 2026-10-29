@@ -486,7 +486,16 @@ enqueue_command(struct dsl_eval_ctx *ctx, struct dsl_env *env,
 			char		     *s;
 			bool		      free_s = true;
 
-			if (p->is_raw) {
+			if (p->is_variable) {
+				size_t pos = 1;
+				s = cmd_string_variable(p->u.raw, &pos);
+				if (s == NULL) {
+					fail_at(ctx, cmd_node->line, cmd_node->col,
+					    "invalid variable reference: %s", p->u.raw);
+					xfree(buf);
+					goto fail;
+				}
+			} else if (p->is_raw) {
 				s      = p->u.raw;
 				free_s = false;
 			} else {
