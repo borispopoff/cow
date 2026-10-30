@@ -248,6 +248,7 @@ extern struct cmd_entry *cmd_table[];
 
 /* Run exec commands deferred during config loading. */
 void cow_exec_run_deferred(void);
+void cow_exec_discard_deferred(void);
 
 /* Built-in commands. */
 extern struct cmd_entry cmd_menu_add_entry;

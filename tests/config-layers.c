@@ -120,6 +120,30 @@ check_deprecation(void)
 }
 
 static void
+check_variable_usage(void)
+{
+	static const struct {
+		const char *command;
+		const char *usage;
+	} cases[] = {
+		{ "setenv", "usage: setenv NAME VALUE" },
+		{ "unsetenv", "usage: unsetenv NAME" },
+		{ "define", "usage: define NAME VALUE" },
+		{ "undefine", "usage: undefine NAME" },
+	};
+
+	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+		struct cmd_list *list = NULL;
+		char *cause = NULL;
+
+		CHECK(cmd_string_parse(cases[i].command, &list, NULL, 0,
+		    &cause) != 0);
+		CHECK(cause != NULL && strcmp(cause, cases[i].usage) == 0);
+		xfree(cause);
+	}
+}
+
+static void
 check_background_value(const char *output, bool image, const char *expected)
 {
 	cJSON *value = cow_background_config_value(output, image);
@@ -157,6 +181,7 @@ main(int argc, char **argv)
 {
 	CHECK(argc == 2 || (argc == 3 && strcmp(argv[1], "--starter") == 0));
 	check_deprecation();
+	check_variable_usage();
 	wl_list_init(&cow_wm.menus);
 	wl_list_init(&cow_wm.open_menus);
 	wl_list_init(&cow_wm.menu_graveyard);

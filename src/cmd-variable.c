@@ -24,16 +24,16 @@
 static enum cmd_retval cmd_variable_exec(struct cmd *, struct cmd_q *);
 
 struct cmd_entry cmd_setenv_entry = {
-	"setenv", "+", 2, 2, "setenv NAME VALUE", cmd_variable_exec, CMD_CONFIG,
+	"setenv", "+", 2, 2, "NAME VALUE", cmd_variable_exec, CMD_CONFIG,
 };
 struct cmd_entry cmd_unsetenv_entry = {
-	"unsetenv", "+", 1, 1, "unsetenv NAME", cmd_variable_exec, CMD_CONFIG,
+	"unsetenv", "+", 1, 1, "NAME", cmd_variable_exec, CMD_CONFIG,
 };
 struct cmd_entry cmd_define_entry = {
-	"define", "+", 2, 2, "define NAME VALUE", cmd_variable_exec, CMD_CONFIG,
+	"define", "+", 2, 2, "NAME VALUE", cmd_variable_exec, CMD_CONFIG,
 };
 struct cmd_entry cmd_undefine_entry = {
-	"undefine", "+", 1, 1, "undefine NAME", cmd_variable_exec, CMD_CONFIG,
+	"undefine", "+", 1, 1, "NAME", cmd_variable_exec, CMD_CONFIG,
 };
 
 const char *

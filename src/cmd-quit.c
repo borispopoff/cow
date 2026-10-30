@@ -100,6 +100,7 @@ do_reload(struct cmd_q *cmdq)
 		    NULL :
 		    cow_config_defaults_path(),
 		path)) {
+		cow_exec_discard_deferred();
 		cmdq_error(cmdq, "quit -r: config load failed");
 		return;
 	}
@@ -151,6 +152,10 @@ do_reload(struct cmd_q *cmdq)
 	}
 
 	cow_update_request(COW_UPDATE_MANAGE);
+	/* Launch after the new configuration and view settings are applied.
+	 * Startup uses the first manage cycle; a reload is already connected.
+	 */
+	cow_exec_run_deferred();
 	cow_log_info("configuration reloaded from %s",
 	    cow_ipc.config_path ? cow_ipc.config_path : "defaults");
 }

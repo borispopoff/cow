@@ -32,6 +32,7 @@
 #include "cow/memory.h"
 
 static enum cmd_retval cmd_exec_exec(struct cmd *, struct cmd_q *);
+static void	       cmd_exec_finish_deferred(bool);
 
 struct cmd_entry cmd_exec_entry = {
 	"exec",
@@ -79,8 +80,21 @@ cmd_exec_exec(struct cmd *self, struct cmd_q *cmdq)
 void
 cow_exec_run_deferred(void)
 {
+	cmd_exec_finish_deferred(true);
+}
+
+void
+cow_exec_discard_deferred(void)
+{
+	cmd_exec_finish_deferred(false);
+}
+
+static void
+cmd_exec_finish_deferred(bool run)
+{
 	for (int i = 0; i < num_deferred; i++) {
-		cow_command_execute(deferred_execs[i]);
+		if (run)
+			cow_command_execute(deferred_execs[i]);
 		xfree(deferred_execs[i]);
 	}
 	xfree(deferred_execs);

@@ -717,6 +717,9 @@ Set or remove an environment variable in CoW. Newly launched applications
 inherit the resulting environment; already-running applications are unchanged.
 Reference a variable as **${NAME}** in command arguments.
 
+Environment changes survive a configuration reloadvunless the reloaded
+configuration changes or removes them.
+
     setenv SPECIFIC_BIN_DIR /opt/my-apps/bin
     bind L+Return exec ${SPECIFIC_BIN_DIR}/terminal
     unsetenv SPECIFIC_BIN_DIR
@@ -727,6 +730,9 @@ Define or remove a CoW-local string. Defining an existing name replaces its valu
 Reference it as **$[NAME]**. These strings are shared by configs,
 bindings and scripts, but are not exported to applications. They are separate
 from script-local **let** variables.
+
+A configuration reload clears these strings before reading the configuration
+again. Define values needed by the configuration directly before their uses.
 
     define CONF_DIR ${HOME}/.config/cow
     include $[CONF_DIR]/keybinds
@@ -754,6 +760,9 @@ expand before that line executes, including all commands in a semicolon chain.
 Set a variable on a separate preceding line to use its new value. Inside
 **script** blocks, command-argument references expand as each statement runs,
 including on each loop iteration. They are not DSL expressions.
+
+Menu labels keep the values expanded when their **menu-add** commands execute;
+changing a variable later does not update an existing label.
 
 Binding arguments normally expand when the binding is defined. Use a script
 block, or single-quote the complete action, to read the value when invoked:
@@ -1337,8 +1346,13 @@ For example:
 
 ## exec command ...
 
-Execute a shell command. During configuration loading, **exec** commands are
-deferred until **cow** has fully connected to River.
+Execute a shell command asynchronously. During initial configuration loading,
+**exec** commands are deferred until **cow** has fully connected to River.
+On **quit -r**, configuration **exec** commands run again after the reloaded
+configuration has been applied. CoW does not wait for these commands to finish.
+Use an **on-start** rule for applications that should launch only at startup:
+
+    rule -g -T on-start -n terminal exec foot
 
 ## draw-exec \[-F expr\] command ...
 

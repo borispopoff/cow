@@ -499,6 +499,7 @@ foreach name, replacement : {
     'snap-target': 'src/pointer_op.c',
     'arguments': 'src/arguments.c',
     'config-layers': '',
+    'exec-reload': 'src/command.c',
     'icon-hover': 'src/view-icon.c',
     'maximize-page': 'src/view.c',
     'resize-direction': 'src/cmd-resize.c',
