@@ -2466,6 +2466,8 @@ feel of a window. All of these can be used with **decor -d**.
 | **geometry\_window** | *both* \| *move* \| *resize* \| *none* | Show the geometry overlay while interactively moving or resizing windows. Default: *both*. |
 | **placement** | *cascade* \| *undermouse* \| *centre* \| *center* \| *empty* | New window placement. *empty* chooses the first available position in top-to-bottom, left-to-right order and falls back to *cascade* if the full frame cannot fit without overlapping a visible window. Default: *cascade*. |
 | **titlebar.enabled** | *true* \| *1* | Show titlebars. |
+| **titlebar.stippled** | *true* \| *false* | Draw recessed parallel lines beside the title on any window (default false). |
+| **titlebar.sticky_stippled** | *true* \| *false* | Automatically draw these lines on sticky windows (default true). `titlebar.stippled` can force them on independently. |
 | **titlebar.height** | integer (pixels) | Fix the titlebar height in pixels. When set to 0 (the default) the height is derived from the font size. |
 | **titlebar.position** | *top* \| *bottom* \| *left* \| *right* | Set where the titlebar is drawn. Default: *top*. |
 | **titlebar.active\_relief** | *raised* \| *flat* \| *sunken* | Relief of the title area when the window is focused. Default: *raised*. |

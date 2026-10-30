@@ -604,8 +604,7 @@ set_option_is_decor(const struct cow_option_entry *opt, const char *key)
 	    strcmp(key, "container.hidden_border") == 0 ||
 	    strcmp(key, "border.width") == 0 ||
 	    strcmp(key, "border.resize") == 0 ||
-	    strcmp(key, "icon.enabled") == 0 ||
-	    strcmp(key, "icon.size") == 0 ||
+	    strcmp(key, "icon.enabled") == 0 || strcmp(key, "icon.size") == 0 ||
 	    strcmp(key, "icon.label_area") == 0 ||
 	    strcmp(key, "icon.image") == 0 ||
 	    strcmp(key, "icon.background") == 0 ||
@@ -619,6 +618,8 @@ set_option_is_decor(const struct cow_option_entry *opt, const char *key)
 	    strcmp(key, "pane.title_format") == 0 ||
 	    strcmp(key, "titlebar.font") == 0 ||
 	    strcmp(key, "titlebar.enabled") == 0 ||
+	    strcmp(key, "titlebar.stippled") == 0 ||
+	    strcmp(key, "titlebar.sticky_stippled") == 0 ||
 	    strcmp(key, "border.handles") == 0 ||
 	    strcmp(key, "titlebar.height") == 0 ||
 	    strcmp(key, "titlebar.position") == 0 ||

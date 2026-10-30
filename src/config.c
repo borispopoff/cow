@@ -144,7 +144,7 @@ config_decor_detach(struct cow_config *config)
 	config->pane_title_format = NULL;
 	config->icon_image = NULL;
 	config->icon_format = NULL;
-	config->titlebar.font_name = NULL;
+	config->titlebar.font_name	     = NULL;
 	config->titlebar.active_image = NULL;
 	config->titlebar.inactive_image = NULL;
 	config->container.tab_active_image = NULL;
@@ -316,9 +316,10 @@ cow_config_create(void)
 	config->reserved.right	= 0;
 
 	/* Default titlebar config */
-	config->titlebar.enabled   = false;
-	config->titlebar.font_name = NULL;
-	config->titlebar.position  = COW_TITLEBAR_TOP;
+	config->titlebar.enabled		= false;
+	config->titlebar.sticky_stippled	= true;
+	config->titlebar.font_name		= NULL;
+	config->titlebar.position		= COW_TITLEBAR_TOP;
 	config->titlebar.active_title_justify = COW_TITLE_JUST_CENTRE;
 	config->titlebar.inactive_title_justify = COW_TITLE_JUST_CENTRE;
 	config->titlebar.button_style = COW_TITLEBAR_BUTTON_STYLE_INHERIT;

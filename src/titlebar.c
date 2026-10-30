@@ -927,9 +927,11 @@ cow_titlebar_render_horizontal(const struct cow_titlebar_render_ctx *ctx)
 		    align, &rendered_text_w);
 	}
 
-	/* Draw stipple for sticky windows in the empty areas
-	 * either side of the title text. */
-	if (sticky && title_w > 4) {
+	/* Recessed lines in the free title space, also available independently
+	 * of sticky desktop/page behaviour through decoration policy.
+	 */
+	if ((tb_cfg->stippled || (sticky && tb_cfg->sticky_stippled)) &&
+	    title_w > 4) {
 		int relief = 2;
 		int pad	   = COW_TITLEBAR_PADDING;
 
@@ -957,25 +959,24 @@ cow_titlebar_render_horizontal(const struct cow_titlebar_render_ctx *ctx)
 		int sx1 = title_x + relief;
 		int sx2 = title_x + title_w - relief;
 
-		for (int y = tb_y + relief; y < tb_y + tb_h - relief; y++) {
-			/* Left stipple area */
-			if (align == PANGO_ALIGN_RIGHT ||
-			    align == PANGO_ALIGN_CENTER) {
-				for (int x = sx1; x < text_start && x < sx2; x++) {
-					if ((x + y) % 2 == 0)
-						pixels[y * stride_px + x] = px_lt;
-					else
-						pixels[y * stride_px + x] = px_dk;
-				}
-			}
-			/* Right stipple area */
-			if (align == PANGO_ALIGN_CENTER || align == PANGO_ALIGN_LEFT) {
-					for (int x = text_end > sx1 ? text_end : sx1; x < sx2;
-					x++) {
-					if ((x + y) % 2 == 0)
-						pixels[y * stride_px + x] = px_lt;
-					else
-						pixels[y * stride_px + x] = px_dk;
+		/* An odd, centred number of two-pixel grooves at four-pixel
+		 * intervals gives the FVWM title stipple its recessed appearance.
+		 * The remaining rows preserve the title's colour/image/gradient.
+		 */
+		int lines   = (tb_h / 8) * 2 - 1;
+		int first_y = tb_y + (tb_h - ((lines - 1) * 4 + 2)) / 2;
+		for (int i = 0; i < lines; i++) {
+			int y = first_y + i * 4;
+			if (y < tb_y + relief || y + 1 >= tb_y + tb_h - relief)
+				continue;
+			for (int x = sx1; x < sx2; x++) {
+				bool before = align != PANGO_ALIGN_LEFT &&
+				    x < text_start;
+				bool after = align != PANGO_ALIGN_RIGHT &&
+				    x >= text_end;
+				if (before || after) {
+					pixels[y * stride_px + x]	= px_dk;
+					pixels[(y + 1) * stride_px + x] = px_lt;
 				}
 			}
 		}

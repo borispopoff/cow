@@ -45,6 +45,79 @@
 	} while (0)
 
 static void
+test_title_stipple(void)
+{
+	uint32_t plain[120 * 24], lines[120 * 24], rotated[120 * 24];
+	struct cow_titlebar_config tb = {
+		.active_colour		= { .5, .5, .5, 1 },
+		.inactive_colour	= { .5, .5, .5, 1 },
+		.active_title_justify	= COW_TITLE_JUST_CENTRE,
+		.inactive_title_justify = COW_TITLE_JUST_CENTRE,
+		.sticky_stippled	= true,
+		.active_relief		= COW_RELIEF_FLAT,
+		.inactive_relief	= COW_RELIEF_FLAT,
+	};
+	struct cow_titlebar_render_ctx ctx = {
+		.pixels		      = plain,
+		.stride_px	      = 120,
+		.frame_w	      = 120,
+		.frame_h	      = 24,
+		.tb_rect	      = { 0, 0, 120, 24 },
+		.title		      = "",
+		.tb_cfg		      = &tb,
+		.pressed_button	      = -1,
+		.icon_inverted_button = -1,
+	};
+	for (int active = 0; active <= 1; active++) {
+		ctx.active	   = active;
+		ctx.pixels	   = plain;
+		ctx.sticky	   = false;
+		tb.stippled	   = false;
+		tb.sticky_stippled = true;
+		cow_titlebar_render(&ctx);
+		ctx.pixels = lines;
+		ctx.sticky = true;
+		cow_titlebar_render(&ctx);
+		CHECK(memcmp(plain, lines, sizeof(lines)) != 0);
+		/* Continuous dark/light lines, separated by untouched
+		 * background.
+		 */
+		float light[4], dark[4];
+		cow_colour_lighten(light, tb.active_colour);
+		cow_colour_darken(dark, tb.active_colour);
+		for (int x = 3; x < 50; x++) {
+			CHECK(lines[3 * 120 + x] == cow_colour_to_pixel(dark));
+			CHECK(lines[4 * 120 + x] == cow_colour_to_pixel(light));
+			CHECK(lines[5 * 120 + x] == plain[5 * 120 + x]);
+		}
+		for (int y = 0; y < 24; y++)
+			CHECK(lines[y * 120 + 60] == plain[y * 120 + 60]);
+		ctx.pixels	   = rotated;
+		tb.sticky_stippled = false;
+		cow_titlebar_render(&ctx);
+		CHECK(memcmp(plain, rotated, sizeof(plain)) == 0);
+		tb.stippled = true;
+		ctx.sticky  = false;
+		cow_titlebar_render(&ctx);
+		CHECK(memcmp(lines, rotated, sizeof(lines)) == 0);
+	}
+	ctx.stride_px = ctx.frame_w = 24;
+	ctx.frame_h		    = 120;
+	ctx.tb_rect		    = (struct cow_box) { 0, 0, 24, 120 };
+	for (int side = 0; side < 2; side++) {
+		tb.position = side ? COW_TITLEBAR_RIGHT : COW_TITLEBAR_LEFT;
+		cow_titlebar_render(&ctx);
+		for (int y = 0; y < 24; y++)
+			for (int x = 0; x < 120; x++) {
+				int dx = side ? 23 - y : y;
+				int dy = side ? x : 119 - x;
+				CHECK(rotated[dy * 24 + dx] ==
+				    lines[y * 120 + x]);
+			}
+	}
+}
+
+static void
 reset(void)
 {
 	cow_menu_destroy_all();
@@ -179,6 +252,7 @@ check_warning(const char *text, const char *file, u_int line, int count)
 int
 main(int argc, char **argv)
 {
+	test_title_stipple();
 	CHECK(argc == 2 || (argc == 3 && strcmp(argv[1], "--starter") == 0));
 	check_deprecation();
 	check_variable_usage();
@@ -430,9 +504,13 @@ main(int argc, char **argv)
 	    "decor -d default titlebar.inactive_colour 0x555555\n"
 	    "decor -d default titlebar.fg_inactive 0xFFFFFF\n"
 	    "decor -d default titlebar.squeeze.offset -1\n"
+	    "decor -d default titlebar.stippled true\n"
+	    "decor -d default titlebar.sticky_stippled false\n"
 	    "decor -a default\n");
 	CHECK(cow_ipc_load_config(argv[1], user));
 	CHECK(cow_config->titlebar.squeeze.offset == -1);
+	CHECK(cow_config->titlebar.stippled &&
+	    !cow_config->titlebar.sticky_stippled);
 	CHECK(cow_config->menu_style.bg_gradient.mode == COW_GRADIENT_NONE);
 	CHECK(
 	    cow_config->menu_style.title_bg_gradient.mode == COW_GRADIENT_NONE);
@@ -455,6 +533,8 @@ main(int argc, char **argv)
 	xfree(exported);
 	reset();
 	CHECK(cow_ipc_load_config(argv[1], user));
+	CHECK(cow_config->titlebar.stippled &&
+	    !cow_config->titlebar.sticky_stippled);
 	CHECK(cow_config->menu_style.bg_gradient.mode == COW_GRADIENT_NONE);
 	CHECK(cow_config->titlebar.inactive_gradient.mode == COW_GRADIENT_NONE);
 	reset();

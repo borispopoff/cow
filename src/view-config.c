@@ -62,6 +62,7 @@ view_cfg_copy_from_global(struct cow_view_cfg *dst)
 		memset(dst, 0, sizeof(*dst));
 		dst->border	   = COW_CFG_DEFAULT_BORDER;
 		dst->corner_length = COW_CFG_DEFAULT_CORNER_LENGTH;
+		dst->titlebar.sticky_stippled = true;
 		dst->icon_enabled = true;
 		dst->icon_size	   = COW_CFG_DEFAULT_ICON_SIZE;
 		dst->icon_label_area = COW_CFG_DEFAULT_ICON_LABEL_AREA;

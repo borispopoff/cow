@@ -364,6 +364,9 @@ state_snapshot_view(const struct cow_view *view)
 	rec_set_number(r, "max_height", view->max_height);
 	rec_set_number(r, "configured_border_width", view->cfg.border);
 	rec_set_bool(r, "titlebar_enabled", view->cfg.titlebar.enabled);
+	rec_set_bool(r, "titlebar_stippled", view->cfg.titlebar.stippled);
+	rec_set_bool(r, "titlebar_sticky_stippled",
+	    view->cfg.titlebar.sticky_stippled);
 
 	struct cow_titlebar_squeeze sq;
 	cow_titlebar_effective_squeeze(view, &sq);

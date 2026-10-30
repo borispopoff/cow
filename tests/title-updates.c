@@ -39,6 +39,17 @@ main(void)
 	cow_view_cfg_init_from_global(&view.cfg);
 	wl_list_init(&view.selections);
 	wl_list_insert(&cow_wm.views, &view.wm_link);
+	CHECK(!view.cfg.titlebar.stippled && view.cfg.titlebar.sticky_stippled);
+	uint32_t flags = view.flags;
+	run("decor -d Lines titlebar.stippled true");
+	run("decor -d Lines titlebar.sticky_stippled false");
+	run("decor -a Lines -t '#editor'");
+	CHECK(view.cfg.titlebar.stippled && !view.cfg.titlebar.sticky_stippled);
+	CHECK(view.flags == flags && view.dec.dirty);
+	CHECK(cow_view_cfg_is_override(&view.cfg,
+	    COW_VIEW_CFG_TITLEBAR_STIPPLED));
+	CHECK(!cow_config->titlebar.stippled &&
+	    cow_config->titlebar.sticky_stippled);
 	run("style -g -n editor -s %editor {\ndecor {\nborder.width 7\n}\n}");
 	run("style -g -n special -s /special/ {\ndecor {\nborder.width 9\n}\n}");
 	CHECK(view.cfg.border == 7);

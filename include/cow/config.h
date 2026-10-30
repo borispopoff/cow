@@ -324,6 +324,8 @@ struct cow_container_config {
  * Titlebar configuration.
  */
 struct cow_titlebar_config {
+	bool				  stippled;
+	bool				  sticky_stippled;
 	bool				  enabled;
 	struct cow_titlebar_button_config buttons[COW_TITLEBAR_NUM_BUTTONS];
 	float				  active_colour[4];
