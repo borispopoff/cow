@@ -13,7 +13,7 @@ on:
 jobs:
   publish:
     name: Publish to Codeberg Pages
-    runs-on: codeberg-small
+    runs-on: codeberg-medium
     timeout-minutes: 10
     env:
       HUGO_VERSION: 0.164.0
