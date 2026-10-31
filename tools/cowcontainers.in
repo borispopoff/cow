@@ -1,0 +1,2 @@
+#!/bin/sh
+exec wish '@EDITOR_DIR@/cowcontainers.tcl' "$@"

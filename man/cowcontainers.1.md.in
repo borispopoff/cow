@@ -1,0 +1,56 @@
+title: COWCONTAINERS
+section: 1
+date: @DATE@
+source: @VERSION@
+volume: cow - Window Manager
+
+# NAME
+
+cowcontainers — view and edit CoW container layouts
+
+# SYNOPSIS
+
+**cowcontainers**
+
+# DESCRIPTION
+
+View and edit CoW containers, panes and tabs. Use **Focus selected** to
+focus a window. Drag a pane to an edge to move it, or to the centre of
+another pane to merge their tabs. **Move selected tab** moves one window
+to a pane in a named container. Pane controls show, hide, collapse or zoom
+panes, toggle titlebars and equalise sizes. Module layouts are read-only.
+
+**New layout** creates a draft. **Edit layout** loads a named container.
+Split panes, change proportions, swap panes or remove empty panes. The
+ancestor selector chooses which split to resize: 0 is the parent, 1 is
+the grandparent. Move windows out of a pane before removing it.
+**Copy as new** copies the layout and proportions, leaving windows behind.
+
+**Undo** and **Redo** affect draft edits only. **Save draft** and
+**Open draft** save and load editable drafts. Shortcuts are Control-Z,
+Control-Y and Control-S. Closing a changed draft asks before discarding it.
+
+**Apply** checks for live changes before editing the layout, then clears
+undo history. A failed layout edit keeps the old layout. Other steps,
+such as moving or launching windows, may have completed before a failure
+or cancellation. Check the log and reload the live layout before retrying.
+Save your draft first to keep local edits.
+
+To launch an application into a pane, supply its command and matching
+application ID. The application chooser uses **cow-appmenu**; check the ID
+before applying. Future windows with that ID also enter the pane. Use the
+window chooser to move an application that is already running.
+
+**Export config** saves CoW commands, not an editable draft. Exports of
+existing layouts use this session's pane IDs. Use **Copy as new** first
+to export a standalone layout.
+
+# REQUIREMENTS
+
+Tk 8.6, Tcllib's **json** package, **moocow** and **cowbar** on PATH.
+The application chooser also needs **cow-appmenu**. CoW must support
+**show containers** and **window-container -L**.
+
+# SEE ALSO
+
+**cow**(1), **moocow**(1), **cow-appmenu**(1)

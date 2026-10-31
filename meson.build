@@ -774,6 +774,17 @@ install_data(
     install_dir: get_option('bindir'),
     install_mode: 'rwxr-xr-x',
 )
+editor_conf = configuration_data()
+editor_conf.set('EDITOR_DIR', get_option('prefix') / datadir / 'cow/container-editor')
+configure_file(input: 'tools/cowcontainers.in', output: 'cowcontainers',
+    configuration: editor_conf, install_dir: get_option('bindir'),
+    install_mode: 'rwxr-xr-x')
+install_data(
+    'tools/cowcontainers.tcl', 'tools/cowcontainers-model.tcl',
+    'tools/cowcontainers-io.tcl', 'tools/cowcontainers-draft.tcl',
+    'tools/cowcontainers-edit.tcl', 'tools/cowcontainers-picker.tcl',
+    'tools/cowcontainers-controls.tcl',
+    install_dir: datadir / 'cow/container-editor')
 tclsh = find_program('tclsh', required: false)
 if tclsh.found()
     test('container-editor', tclsh, args: files('tests/container-editor.tcl'))
@@ -826,7 +837,7 @@ if lowdown.found()
     foreach page : [
         ['cow', '1'], ['moocow', '1'], ['cowbar', '1'],
         ['cowbuttons', '1'], ['cowclock', '1'], ['cowdiag', '1'],
-        ['cow-appmenu', '1'],
+        ['cow-appmenu', '1'], ['cowcontainers', '1'],
         ['cowident', '1'], ['cowiconman', '1'], ['cow-module-cmd', '1'],
         ['cowpager', '1'], ['cowrearrange', '1'],
     ]
