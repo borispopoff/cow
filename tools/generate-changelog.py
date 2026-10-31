@@ -19,6 +19,12 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
+# Full PR records are expensive for Forgejo to assemble. Keep each request
+# small enough to finish on the hosted runners during busy periods.
+PAGE_SIZE = 10
+REQUEST_TIMEOUT = 30
+
+
 CATEGORIES = (
     ("Added", {"type/new-feature", "type/feature-request"}),
     ("Fixed", {"type/bug"}),
@@ -56,14 +62,14 @@ class Forgejo:
 
     def page(self, number):
         # Creation order stays stable when old PRs receive comments or labels.
-        query = urlencode(dict(state="all", sort="oldest", limit=50, page=number))
+        query = urlencode(dict(state="all", sort="oldest", limit=PAGE_SIZE, page=number))
         headers = {"Accept": "application/json"}
         if self.token:
             headers["Authorization"] = "token " + self.token
         request = Request(self.endpoint + "?" + query, headers=headers)
         for attempt in range(3):
             try:
-                with urlopen(request, timeout=20) as response:
+                with urlopen(request, timeout=REQUEST_TIMEOUT) as response:
                     data = json.load(response)
                     if not isinstance(data, list) or any(
                         not isinstance(pr, dict) or not pr.get("number")
@@ -74,16 +80,19 @@ class Forgejo:
             except HTTPError as error:
                 if error.code not in (408, 429, 500, 502, 503, 504):
                     raise
+                reason = f"HTTP {error.code}"
                 retry_after = error.headers.get("Retry-After", "0")
                 delay = max(2 ** attempt, int(retry_after)
                             if retry_after.isdecimal() else 0)
                 if attempt == 2 or delay > 30:
                     raise
-            except (URLError, TimeoutError):
+            except (URLError, TimeoutError, ConnectionError) as error:
                 if attempt == 2:
                     raise
+                reason = str(error)
                 delay = 2 ** attempt
-            print(f"changelog: retrying PR page {number} in {delay}s", file=sys.stderr)
+            print(f"changelog: PR page {number}: {reason}; retrying in {delay}s",
+                  file=sys.stderr)
             time.sleep(delay)
 
     def pulls(self):

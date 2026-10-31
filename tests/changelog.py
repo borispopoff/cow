@@ -107,6 +107,8 @@ class ChangelogTests(unittest.TestCase):
             request = get.call_args.args[0]
             self.assertEqual(request.get_header("Authorization"), "token test-token")
             self.assertEqual(parse_qs(urlsplit(request.full_url).query)["page"], ["2"])
+            self.assertEqual(parse_qs(urlsplit(request.full_url).query)["limit"], ["10"])
+            self.assertEqual(get.call_args.kwargs["timeout"], 30)
             sleep.assert_called_once_with(1)
         for status, attempts in [(401, 1), (503, 3)]:
             with patch.object(changelog, "urlopen", side_effect=HTTPError(
@@ -115,6 +117,21 @@ class ChangelogTests(unittest.TestCase):
                 with self.assertRaises(HTTPError):
                     api.page(1)
                 self.assertEqual(get.call_count, attempts)
+
+    def test_read_timeout_retries_only_the_failed_page(self):
+        api = changelog.Forgejo("https://example.org", "owner/repo")
+        response = BytesIO(json.dumps([pr(11)]).encode())
+        response.headers = {"X-Total-Count": "11"}
+        with patch.object(changelog, "urlopen", side_effect=[
+            TimeoutError("The read operation timed out"), response]) as get, \
+             patch.object(changelog.time, "sleep"):
+            rows, _ = api.page(2)
+            self.assertEqual(rows[0]["number"], 11)
+            self.assertEqual(get.call_count, 2)
+            for call in get.call_args_list:
+                self.assertEqual(parse_qs(urlsplit(call.args[0].full_url).query),
+                                 {"state": ["all"], "sort": ["oldest"],
+                                  "limit": ["10"], "page": ["2"]})
 
     def test_failed_generation_leaves_outputs_unchanged(self):
         with directory() as root:
