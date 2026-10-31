@@ -73,8 +73,9 @@ The Forgejo workflow in `.forgejo/workflows/pages.yml` runs on every push to
 preview. It also runs when a release is published and can be started manually.
 The checkout includes the complete tag history so the released manual sources
 can be extracted from their tag. The workflow installs Hugo, `lowdown`, the
-legacy release-manual tools, and release-notes-assistant, builds into
-`public/`, and publishes that directory to Codeberg Pages.
+legacy release-manual tools, and Python, builds into `public/`, and publishes
+that directory to Codeberg Pages. Release notes use local Git history and
+batched Forgejo PR metadata, shared with the release workflow.
 
 The workflow also accepts `workflow_call`. An automated release workflow which
 publishes through the automatic Forgejo token must call the Pages workflow

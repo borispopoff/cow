@@ -22,9 +22,6 @@ jobs:
     outputs:
       release_version: ${{ steps.validate.outputs.release_version }}
     env:
-      RNA_VERSION: 1.7.3
-      RNA_SHA256: 3e7442dec237d092683b025521747c1a2ddb13613f79cafaeb558823ece34c7d
-      COW_RELEASE_TMP: /tmp/cow-release
       RELEASE_DIR: dist/release
       RELEASE_NOTES: dist/cow-release-notes.md
 
@@ -54,7 +51,7 @@ jobs:
             build-essential \
             curl \
             flex \
-            jq \
+            python3 \
             libbsd-dev \
             libcairo2-dev \
             libevent-dev \
@@ -71,15 +68,6 @@ jobs:
             tcl8.6 \
             tk8.6 \
             tcllib
-
-      - name: Install release-notes-assistant
-        run: |
-          mkdir -p "$COW_RELEASE_TMP"
-          assistant="${COW_RELEASE_TMP}/release-notes-assistant"
-          url="https://code.forgejo.org/forgejo/release-notes-assistant/releases/download/v${RNA_VERSION}/release-notes-assistant"
-          curl -fsSL -o "$assistant" "$url"
-          printf '%s  %s\n' "$RNA_SHA256" "$assistant" | sha256sum -c -
-          chmod +x "$assistant"
 
       - name: Validate release versions
         id: validate
@@ -137,7 +125,6 @@ jobs:
           GITEA_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           tools/generate-changelog.sh "$RELEASE_VERSION" \
-            "$COW_RELEASE_TMP/release-notes-assistant" \
             "$RELEASE_NOTES"
           test -s "$RELEASE_NOTES"
 
