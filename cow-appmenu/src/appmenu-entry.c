@@ -294,6 +294,7 @@ add_application(cJSON *applications, cJSON *seen, const char *path,
 		add_label(app, fields[i], entry, fields[i]);
 	}
 	cJSON_AddStringToObject(app, "Exec", value(entry, "Exec"));
+	cJSON_AddStringToObject(app, "StartupWMClass", value(entry, "StartupWMClass"));
 	cJSON_AddStringToObject(app, "Categories", value(entry, "Categories"));
 	cJSON_AddStringToObject(app, "Keywords", localized(entry, "Keywords"));
 	text = appmenu_unescape(value(entry, "Path"));

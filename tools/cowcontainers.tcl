@@ -20,7 +20,9 @@ namespace eval viewer {
     variable timer ""
     variable stream ""
     variable previous ""
+    variable status_buffer ""
     variable selected_window ""
+    variable selected_pane ""
     variable regions {}
     variable drag {}
     variable drop {}
@@ -30,43 +32,7 @@ namespace eval viewer {
 # Commands use Tcl argument lists, never a shell or eval of server data.
 # Read asynchronously so an unavailable WM cannot block Tk's event loop.
 proc viewer::request {command callback} {
-    variable replies
-    if {[catch {open [list | moocow {*}$command 2>@stderr] r} channel]} {
-        {*}$callback 0 $channel
-        return
-    }
-    set replies($channel) ""
-    fconfigure $channel -blocking 0 -encoding utf-8
-    fileevent $channel readable [list viewer::response $channel $callback]
-}
-
-proc viewer::response {channel callback} {
-    variable replies
-    if {[catch {read $channel} bytes]} {
-        set result $bytes
-        set ok 0
-    } else {
-        append replies($channel) $bytes
-        if {![eof $channel]} { return }
-        set ok 0
-        if {[catch {
-            set reply [json::json2dict $replies($channel)]
-            set ok [expr {[dict get $reply ok] eq "true"}]
-            if {$ok} {
-                set result ""
-                if {[dict exists $reply data]} { set result [dict get $reply data] }
-            } else {
-                set result [dict get $reply error]
-            }
-        } error]} {
-            set result "Invalid CoW response: $error"
-            set ok 0
-        }
-    }
-    fileevent $channel readable {}
-    catch {close $channel}
-    unset replies($channel)
-    {*}$callback $ok $result
+    transport::request [list moocow {*}$command] $callback
 }
 
 proc viewer::schedule {} {
@@ -81,52 +47,46 @@ proc viewer::refresh {} {
     set timer ""
     if {$busy || $drag ne ""} { schedule; return }
     set busy 1
-    request {show -a container} [list viewer::received container]
+    request {show containers} viewer::snapshot
 }
 
-proc viewer::received {topic ok data} {
-    variable busy
-    variable pending
-    variable message
-    variable drag
-    if {$topic eq "window" && $drag ne ""} {
-        after 100 [list viewer::received $topic $ok $data]
-        return
+proc viewer::snapshot {ok data} {
+    variable busy; variable message; variable selected
+    if {!$ok} { set busy 0; set message $data; return }
+    if {$::viewer::drag ne ""} {
+        after 100 [list viewer::snapshot $ok $data]; return
     }
-    if {!$ok} {
-        set busy 0
-        set message $data
-        return
-    }
-    dict set pending $topic $data
-    switch $topic {
-        container { request {show -a pane} [list viewer::received pane] }
-        pane { request {show -a window} [list viewer::received window] }
-        window {
-            variable containers
-            variable panes
-            variable windows
-            variable selected
-            set containers [dict get $pending container]
-            set panes [dict get $pending pane]
-            set windows [dict get $pending window]
-            set busy 0
-            .body.list delete [.body.list children {}]
-            foreach container $containers {
-                set id [dict get $container id]
-                set name [dict get $container name]
-                if {$name eq ""} { set name $id }
-                .body.list insert {} end -id $id -text $name -values \
-                    [list [dict get $container output] [dict get $container desk]]
-            }
-            if {$selected eq "" || ![.body.list exists $selected]} {
-                set selected [lindex [.body.list children {}] 0]
-            }
-            if {$selected ne ""} { .body.list selection set $selected }
-            set message "Drag pane bodies: edge = split, centre = merge tabs. Escape cancels. Selection stays here."
-            draw
+    if {[catch {
+        set ::viewer::containers [dict get $data container]
+        set ::viewer::panes [dict get $data pane]
+        set ::viewer::windows [dict get $data window]
+        .body.list delete [.body.list children {}]
+        foreach container $::viewer::containers {
+            set id [dict get $container id]
+            set name [dict get $container name]
+            if {$name eq ""} { set name $id }
+            .body.list insert {} end -id $id -text $name -values \
+                [list [dict get $container output] [dict get $container desk]]
         }
-    }
+        if {$selected eq "" || ![.body.list exists $selected]} {
+            set selected [lindex [.body.list children {}] 0]
+            set ::viewer::selected_window ""; set ::viewer::selected_pane ""
+        }
+        if {$selected ne ""} { .body.list selection set $selected }
+        set found 0
+        foreach w $::viewer::windows {
+            if {[dict get $w id] eq $::viewer::selected_window} { set found 1 }
+        }
+        if {!$found} { select_window "" }
+        set found 0
+        foreach p $::viewer::panes {
+            if {[dict get $p container_id] eq $selected && [dict get $p id] eq $::viewer::selected_pane} { set found 1 }
+        }
+        if {!$found} { set ::viewer::selected_pane "" }
+        draw
+    } error]} { set message "Invalid snapshot: $error"
+    } else { set message "Drag panes to rearrange. Use pane actions or Move selected tab for other changes." }
+    set busy 0
 }
 
 proc viewer::focus {id} {
@@ -141,6 +101,9 @@ proc viewer::focused {ok data} {
 proc viewer::select_window {id} {
     variable selected_window
     set selected_window $id
+    foreach w $::viewer::windows {
+        if {[dict get $w id] eq $id} { set ::viewer::selected_pane [dict get $w pane_id]; break }
+    }
     if {[.body.right.tabs exists "window:$id"] &&
         [.body.right.tabs selection] ne [list "window:$id"]} {
         .body.right.tabs selection set "window:$id"
@@ -151,6 +114,7 @@ proc viewer::select_window {id} {
 proc viewer::drag_start {pane id empty x y} {
     variable drag
     select_window $id
+    set ::viewer::selected_pane $pane
     set drag [list $pane $id $x $y $empty]
 }
 
@@ -364,7 +328,12 @@ proc viewer::connect {} {
     variable message
     if {[catch {open {|cowbar 2>@stderr} r} stream]} {
         set message $stream
-        after 2000 viewer::connect
+        after 2000 wm protocol . WM_DELETE_WINDOW {
+    if {[winfo exists .draft]} { draft::close; if {[winfo exists .draft]} { return } }
+    transport::cancel_all
+    destroy .
+}
+viewer::connect
         return
     }
     fconfigure $stream -blocking 0 -encoding utf-8
@@ -372,26 +341,33 @@ proc viewer::connect {} {
     schedule
 }
 
+proc viewer::disconnected {message} {
+    catch {fileevent $::viewer::stream readable {}}
+    catch {close $::viewer::stream}
+    set ::viewer::message $message
+    set ::viewer::previous ""; set ::viewer::status_buffer ""
+    after 2000 viewer::connect
+}
 proc viewer::status {} {
-    variable stream
-    variable previous
-    variable message
-    # Bound work per callback so a busy compositor cannot starve Tk.
-    for {set i 0} {$i < 16} {incr i} {
-        if {[gets $stream line] < 0} { break }
-        if {$line ne $previous} { set previous $line; schedule }
+    variable stream; variable previous; variable status_buffer
+    if {[catch {read $stream 65536} chunk]} { disconnected $chunk; return }
+    append status_buffer $chunk
+    if {[string length $status_buffer] > 4194304} {
+        disconnected "Status response too large; reconnecting…"; return
     }
-    if {[eof $stream]} {
-        fileevent $stream readable {}
-        catch {close $stream}
-        set message "Disconnected; reconnecting…"
-        set previous ""
-        after 2000 viewer::connect
+    set changed 0
+    while {[set end [string first \n $status_buffer]] >= 0} {
+        set line [string range $status_buffer 0 $end-1]
+        set status_buffer [string range $status_buffer $end+1 end]
+        if {$line ne $previous} { set previous $line; set changed 1 }
     }
+    if {$changed} { schedule }
+    if {[eof $stream]} { disconnected "Disconnected; reconnecting…" }
 }
 
-source [file join [file dirname [info script]] cowcontainers-draft.tcl]
-source [file join [file dirname [info script]] cowcontainers-edit.tcl]
+foreach file {model io draft edit picker controls} {
+    source [file join [file dirname [info script]] cowcontainers-$file.tcl]
+}
 
 wm title . "CoW containers"
 wm geometry . 900x600
@@ -409,6 +385,7 @@ pack .toolbar.edit -side left
 pack .toolbar.refresh -side right
 pack .toolbar.focus -side right -padx 8
 pack .toolbar -fill x
+controls::build
 ttk::panedwindow .body -orient horizontal
 ttk::treeview .body.list -columns {output desk} -show {tree headings} -selectmode browse
 .body.list heading #0 -text Container
@@ -434,6 +411,7 @@ bind .body.list <<TreeviewSelect>> {
     if {$choice ne $viewer::selected} {
         viewer::cancel_drag
         viewer::select_window ""
+        set viewer::selected_pane ""
         set viewer::selected $choice
     }
     viewer::draw
@@ -444,6 +422,15 @@ bind .body.right.canvas <ButtonRelease-1> {viewer::drag_end %x %y}
 bind . <Escape> {viewer::cancel_drag; viewer::draw}
 bind .body.right.tabs <<TreeviewSelect>> {
     set item [lindex [.body.right.tabs selection] 0]
-    if {[string match window:* $item]} { viewer::select_window [string range $item 7 end] }
+    if {[string match window:* $item]} { viewer::select_window [string range $item 7 end]
+    } elseif {[string match pane* $item]} {
+        set viewer::selected_pane [string range $item 4 end]
+        viewer::select_window ""
+    }
 }
-viewer::connect
+wm protocol . WM_DELETE_WINDOW {
+    if {[winfo exists .draft]} { draft::close; if {[winfo exists .draft]} { return } }
+    transport::cancel_all
+    destroy .
+}
+if {[file normalize [info script]] eq [file normalize $argv0]} { viewer::connect }

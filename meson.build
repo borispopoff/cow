@@ -774,6 +774,18 @@ install_data(
     install_dir: get_option('bindir'),
     install_mode: 'rwxr-xr-x',
 )
+tclsh = find_program('tclsh', required: false)
+if tclsh.found()
+    test('container-editor', tclsh, args: files('tests/container-editor.tcl'))
+    test('container-editor-io', tclsh, args: files('tests/container-editor-io.tcl'))
+    xvfb_run = find_program('xvfb-run', required: false)
+    wish = find_program('wish', required: false)
+    if xvfb_run.found() and wish.found()
+        test('container-editor-ui', find_program('sh'),
+            args: [files('tests/container-editor-ui.sh'), xvfb_run, wish,
+                files('tests/container-editor-ui.tcl')])
+    endif
+endif
 install_data('config/cow/starter-panel.conf', install_dir: datadir / 'cow')
 test('application-starter', find_program('sh'),
     args: files('tests/application-starter.sh', 'tools/cow-applications',
