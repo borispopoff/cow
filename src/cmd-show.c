@@ -169,6 +169,25 @@ cmd_show_exec(struct cmd *self, struct cmd_q *cmdq)
 		}
 		return show_defaults(format, cmdq);
 	}
+	if (strcmp(topic, "containers") == 0) {
+		if (all || has_target || filter_expr || args->argc != 1 ||
+		    strcmp(format, "json") || args_has(args, 'D')) {
+			cmdq_error(cmdq,
+			    "show: containers takes no selectors and uses JSON");
+			return CMD_RETURN_ERROR;
+		}
+		struct state_value *record = state_value_record();
+		const char	   *keys[] = { "container", "pane", "window" };
+		enum state_source   sources[] = { STATE_SRC_CONTAINERS,
+			  STATE_SRC_PANES, STATE_SRC_WINDOWS };
+		for (size_t i = 0; i < 3; i++) {
+			struct state_value *list = state_snapshot_collection(
+			    sources[i]);
+			state_record_set(record, keys[i], list);
+			state_value_unref(list);
+		}
+		return show_record(topic, record, format, cmdq);
+	}
 	if (all) {
 		if (!state_topic(topic, &source)) {
 			cmdq_error(cmdq, "show: -a is not valid with %s", topic);

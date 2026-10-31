@@ -1009,6 +1009,41 @@ main(void)
 	CHECK(cow_container_pane_find(c, "spare") != NULL);
 	cJSON_Delete(converted);
 	cow_container_destroy(c);
+	/* Complete edits preserve existing pane objects and reject stale tokens.
+	 */
+	c = cow_container_create_empty("editor-test", "keep");
+	struct cow_container_pane *kept = c->root;
+	char edit_token[17], unchanged[17];
+	cow_container_edit_token(c, edit_token);
+	const char *edit_tree = "{\"axis\":\"vertical\",\"share\":6000,"
+	    "\"first\":{\"name\":\"keep\"},\"second\":{\"axis\":\"horizontal\","
+	    "\"share\":3000,\"first\":{\"name\":\"new-a\"},\"second\":{\"name\":\"new-b\"}}}";
+	CHECK(cow_container_edit(c, edit_tree, edit_token));
+	CHECK(cow_container_pane_find(c, "keep") == kept);
+	CHECK(c->root->layout.axis == COW_CONTAINER_VERTICAL);
+	CHECK(c->root->layout.share == 6000);
+	CHECK(c->root->layout.child[1]->share == 3000);
+	CHECK(!cow_container_edit(c, edit_tree, edit_token));
+	cow_container_edit_token(c, unchanged);
+	CHECK(!cow_container_edit(c, "{\"pane\":-1,\"name\":\"unrelated\"}", NULL));
+	CHECK(!cow_container_edit(c, "{\"axis\":\"vertical\",\"share\":0}", NULL));
+	CHECK(!cow_container_edit(c, "{\"axis\":\"horizontal\",\"share\":5000,"
+	    "\"first\":{\"name\":\"keep\"},\"second\":{\"name\":\"keep\"}}", NULL));
+	cow_container_edit_token(c, edit_token);
+	CHECK(strcmp(edit_token, unchanged) == 0);
+	CHECK(cow_container_insert(c, kept, &a));
+	cow_container_edit_token(c, edit_token);
+	CHECK(!cow_container_edit(c, "{\"name\":\"new-a\"}", edit_token));
+	cow_container_edit_token(c, unchanged);
+	CHECK(strcmp(edit_token, unchanged) == 0);
+	CHECK(cow_view_pane(&a) == kept);
+	cow_container_remove_view(&a);
+	cow_container_edit_token(c, edit_token);
+	CHECK(cow_container_edit(c, "{\"name\":\"keep\"}", edit_token));
+	CHECK(c->root == kept && c->root->layout.parent == NULL);
+	CHECK(cow_container_edit(c, "{\"name\":\"replacement\"}", NULL));
+	CHECK(strcmp(c->root->name, "replacement") == 0);
+	cow_container_destroy(c);
 	/* Empty named layouts are addressable before any window exists. */
 	check_command("window-container -E -N unnamed-test");
 	c = cow_container_find("unnamed-test");

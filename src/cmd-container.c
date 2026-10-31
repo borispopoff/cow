@@ -177,12 +177,13 @@ container_direction(const char *edge, enum cow_container_axis *axis,
 
 struct cmd_entry cmd_container_entry = {
 	"window-container",
-	"t:s:e:f:N:G:B:b:z:o:v:marcqnpRPHUEDTA",
+	"t:s:e:f:N:G:B:b:z:o:v:L:j:marcqnpRPHUEDTA",
 	0,
 	0,
 	"[-t target | -G name] [-b pane] [-s source] "
 	"[-E -N name [-B pane] | -E -e direction [-B pane] | -D | "
-	"-N name | -B pane-name | -a | -m [-e direction] | -e direction | -f direction | "
+	"-L layout-json [-j token] | -N name | -B pane-name | -a | "
+	"-m [-e direction] | -e direction | -f direction | "
 	"-z column|container|off | -o clockwise|anticlockwise|180 | "
 	"-v on|off|toggle|menu | -T [-A] | -rcqnpRPHU]",
 	cmd_container_exec,
@@ -192,9 +193,9 @@ struct cmd_entry cmd_container_entry = {
 static enum cmd_retval
 cmd_container_exec(struct cmd *self, struct cmd_q *cmdq)
 {
-	struct args *args = self->args;
+	struct args *args    = self->args;
 	unsigned     actions = 0;
-	for (const char *flag = "marcqnpRPHUTzovfED"; *flag; flag++)
+	for (const char *flag = "LmarcqnpRPHUTzovfED"; *flag; flag++)
 		actions += args_has(args, *flag) != 0;
 	/* -e qualifies an add, and -N/-B name an empty layout or pane. */
 	if (args_has(args, 'e') && !args_has(args, 'a') &&
@@ -203,7 +204,8 @@ cmd_container_exec(struct cmd *self, struct cmd_q *cmdq)
 	if (!args_has(args, 'E'))
 		actions += (args_has(args, 'N') != 0) +
 		    (args_has(args, 'B') != 0);
-	if (actions != 1 || (args_has(args, 'A') && !args_has(args, 'T')) ||
+	if ((args_has(args, 'j') && !args_has(args, 'L')) || actions != 1 ||
+	    (args_has(args, 'A') && !args_has(args, 'T')) ||
 	    (args_has(args, 's') &&
 		(args_has(args, 'E') ||
 		    (!args_has(args, 'a') && !args_has(args, 'e') &&
@@ -288,6 +290,14 @@ cmd_container_exec(struct cmd *self, struct cmd_q *cmdq)
 		selected = pane;
 		target	 = pane->active ? pane->active->view : NULL;
 	}
+	if (args_has(args, 'L')) {
+		bool ok = cow_container_edit(container, args_get(args, 'L'),
+		    args_get(args, 'j'));
+		if (!ok)
+			cmdq_error(cmdq, "container: layout changed or invalid edit; "
+			    "keep populated panes, unique names and enough space");
+		return ok ? CMD_RETURN_NORMAL : CMD_RETURN_ERROR;
+	}
 	if (args_has(args, 'v')) {
 		const char *value = args_get(args, 'v');
 		if (!strcmp(value, "menu")) {
@@ -309,7 +319,8 @@ cmd_container_exec(struct cmd *self, struct cmd_q *cmdq)
 			return CMD_RETURN_ERROR;
 		}
 		if (!cow_container_pane_visible(container, selected, visible)) {
-			cmdq_error(cmdq, "container: cannot hide the last visible pane or show this pane");
+			cmdq_error(cmdq,
+			    "container: cannot hide the last visible pane or show this pane");
 			return CMD_RETURN_ERROR;
 		}
 		return CMD_RETURN_NORMAL;

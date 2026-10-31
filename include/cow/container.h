@@ -115,6 +115,9 @@ struct cow_container {
  * Container API
  * ----------------------------------------------------------------------- */
 
+void cow_container_edit_token(struct cow_container *, char [17]);
+bool cow_container_edit(struct cow_container *, const char *, const char *);
+
 /* Create a container from uncontained views; second may be NULL for naming. */
 struct cow_container *cow_container_create(struct cow_view *,
     struct cow_view *);

@@ -1295,6 +1295,13 @@ uses **exec**:
 If the command is a brace-delimited script block, the surrounding braces are
 removed before the block is evaluated.
 
+## show containers
+
+Return one JSON snapshot containing **container**, **pane** and **window**
+collections from the same command execution. Container records include their
+split **layout** and an **edit_token** for checking subsequent layout edits.
+This topic accepts no selectors and has no configuration representation.
+
 ## show \[-D\] \[-f json\|config\] \[-t target\] topic \[name\]
 
 ## show -a \[-f json\|config\] \[-F expr\] topic
@@ -2700,6 +2707,26 @@ when necessary. Lowering those minima does not automatically shrink it.
   Launching the same application from a terminal works too. Choose distinct
   IDs for different destinations where the application supports them.
   See `examples/persistent-containers.conf` for a complete example.
+
+**window-container -G** *name* **-L** *JSON* \[-j *edit-token*\]
+
+  Replace a container's pane layout. A leaf is an object with a unique **name**
+  and, for an existing pane, its numeric **pane** ID. A new leaf has only a
+  name; a matching existing name reuses that pane. A split has **axis**
+  (**horizontal** or **vertical**), **share** (1–9999, in ten-thousandths),
+  **first** and **second** child objects.
+
+  Existing windows stay with their pane. Omitted empty panes are removed;
+  populated panes cannot be omitted. At least one pane must remain.
+  Layouts are limited to 256 leaves and a depth below 64. Module-owned,
+  shaded, zoomed and nested-container layouts cannot be edited this way.
+  The tree and minimum sizes are checked before changes are applied.
+  The optional **-j** token must match the current **edit_token** returned
+  by **show containers**; a mismatch leaves the layout unchanged.
+
+  This operation changes the tree and pane names together. It does not make
+  later commands, such as application launches, part of a transaction.
+  **cowcontainers**(1) provides a graphical editor for this interface.
 
 **window-container -G** *name* **-D**
 

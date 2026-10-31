@@ -129,6 +129,7 @@ srcs = [
     'src/view-config.c',
     'src/view-icon.c',
     'src/container.c',
+    'src/container_edit.c',
     'src/container_attachment.c',
     'src/container_state.c',
     'src/container_empty.c',

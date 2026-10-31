@@ -160,6 +160,9 @@ state_snapshot_container(const struct cow_container *c)
 	rec_set_container_id(r, "id", c);
 	rec_set_string(r, "name", c->name);
 	rec_set_bool(r, "attached", c->attached);
+	char token[17];
+	cow_container_edit_token((struct cow_container *)c, token);
+	rec_set_string(r, "edit_token", token);
 	struct state_value *layout = snapshot_layout(&c->root->layout);
 	state_record_set(r, "layout", layout);
 	state_value_unref(layout);
