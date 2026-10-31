@@ -22,6 +22,9 @@ packages:
   - lowdown
   - wayland-devel.x86_64
   - wayland-protocols-devel
+  - tcl8
+  - tk8
+  - tcl8-tcllib
 sources:
   - https://codeberg.org/cow-wm/cow.git
 tasks:

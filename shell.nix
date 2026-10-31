@@ -1,5 +1,6 @@
 {pkgs ? import <nixpkgs> {}}:
 pkgs.mkShell {
+  TCLLIBPATH = "${pkgs.tclPackages.tcllib}/lib";
   nativeBuildInputs = with pkgs.buildPackages; [
     bison
     cairo
@@ -19,5 +20,8 @@ pkgs.mkShell {
     meson
     lowdown
     python3
+    tcl
+    tk
+    tclPackages.tcllib
   ];
 }

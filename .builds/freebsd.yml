@@ -19,6 +19,9 @@ packages:
   - x11-servers/xwayland
   - textproc/lowdown
   - textproc/libxml2
+  - lang/tcl86
+  - x11-toolkits/tk86
+  - devel/tcllib
 sources:
   - https://codeberg.org/cow-wm/cow.git
 tasks:

@@ -1,2 +1,5 @@
 #!/bin/sh
+if command -v wish8.6 >/dev/null 2>&1; then
+    exec wish8.6 '@EDITOR_DIR@/cowcontainers.tcl' "$@"
+fi
 exec wish '@EDITOR_DIR@/cowcontainers.tcl' "$@"

@@ -20,6 +20,7 @@
           };
         in {
           default = pkgs.mkShell {
+            TCLLIBPATH = "${pkgs.tclPackages.tcllib}/lib";
             hardeningDisable = [ "fortify" ];
             nativeBuildInputs = with pkgs; [
               bison
@@ -37,6 +38,9 @@
               pkg-config
               lowdown
               python3
+              tcl
+              tk
+              tclPackages.tcllib
               wayland
               wayland-protocols
               wayland-scanner

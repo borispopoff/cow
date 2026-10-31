@@ -785,12 +785,12 @@ install_data(
     'tools/cowcontainers-edit.tcl', 'tools/cowcontainers-picker.tcl',
     'tools/cowcontainers-controls.tcl',
     install_dir: datadir / 'cow/container-editor')
-tclsh = find_program('tclsh', required: false)
+tclsh = find_program('tclsh8.6', 'tclsh', required: false)
 if tclsh.found()
     test('container-editor', tclsh, args: files('tests/container-editor.tcl'))
     test('container-editor-io', tclsh, args: files('tests/container-editor-io.tcl'))
     xvfb_run = find_program('xvfb-run', required: false)
-    wish = find_program('wish', required: false)
+    wish = find_program('wish8.6', 'wish', required: false)
     if xvfb_run.found() and wish.found()
         test('container-editor-ui', find_program('sh'),
             args: [files('tests/container-editor-ui.sh'), xvfb_run, wish,

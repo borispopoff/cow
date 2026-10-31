@@ -67,7 +67,10 @@ jobs:
             ninja-build \
             pkg-config \
             lowdown \
-            wayland-protocols
+            wayland-protocols \
+            tcl8.6 \
+            tk8.6 \
+            tcllib
 
       - name: Install release-notes-assistant
         run: |
