@@ -24,7 +24,7 @@ packages:
   - xz
   - tcl
   - tk
-  - tcllib
+  - tcl-lib
 sources:
   - https://codeberg.org/cow-wm/cow.git
 tasks:
