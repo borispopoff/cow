@@ -346,8 +346,16 @@ registry_global(__unused void *data, struct wl_registry *registry,
 		wl_list_for_each(seat, &cow_wm.seats, wm_link)
 			cow_layer_shell_init_seat(seat);
 	} else if (strcmp(interface, "wl_compositor") == 0) {
+		uint32_t bind_version = version < 6 ? version : 6;
+		uint32_t client_version = wl_compositor_interface.version;
+		if (bind_version > client_version)
+			bind_version = client_version;
+		if (bind_version < 4) {
+			cow_log_error("wl_compositor version 4 or newer is required");
+			return;
+		}
 		cow_wm.compositor = wl_registry_bind(registry, name,
-		    &wl_compositor_interface, 6);
+		    &wl_compositor_interface, bind_version);
 	} else if (strcmp(interface, wp_viewporter_interface.name) == 0) {
 		cow_wm.viewporter = wl_registry_bind(registry, name,
 		    &wp_viewporter_interface, 1);
