@@ -300,10 +300,36 @@ main(void)
 				      .content_height		  = 600,
 				      .cfg			  = a.cfg,
 				      .dec			  = a.dec };
+			struct cow_output shade_output = {
+				.x = 1920, .y = -1080,
+				.width = 1920, .height = 1080,
+			};
+			struct cow_desk shade_desk = { 0 };
+			shaded.output = &shade_output;
+			shaded.desk = &shade_desk;
+			cow_view_sync_vxy_from_global(&shaded);
 			shaded.cfg.titlebar.position = positions[i];
 			cow_view_shade(&shaded, COW_SHADE_TITLEBAR);
+
+			/* Metrics may refresh before rendering a page change.
+			 * The shaded window must stay on its original page.
+			 */
+			int vx = shaded.vx, vy = shaded.vy;
+			int shade_x = shaded.x, shade_y = shaded.y;
+			shade_desk.page_vx = shade_output.width;
+			shade_desk.page_vy = shade_output.height;
+			cow_decoration_sync_metrics(&shaded);
+			CHECK(shaded.vx == vx && shaded.vy == vy);
+			cow_view_sync_global_from_vxy(&shaded);
+			CHECK(shaded.x == shade_x - shade_output.width);
+			CHECK(shaded.y == shade_y - shade_output.height);
+			cow_decoration_sync_metrics(&shaded);
+			CHECK(shaded.vx == vx && shaded.vy == vy);
+			shade_desk.page_vx = shade_desk.page_vy = 0;
+			cow_view_sync_global_from_vxy(&shaded);
 			shaded.x += 30;
 			shaded.y += 40;
+			cow_view_sync_vxy_from_global(&shaded);
 			shaded.cfg.titlebar.position = positions[j];
 			cow_decoration_sync_metrics(&shaded);
 			int x = shaded.x, y = shaded.y, width, height;

@@ -2096,7 +2096,6 @@ view_place_for_shade_edge(struct cow_view *view, int direction,
 			view->x += old_title_x - new_title_x;
 		}
 	}
-	cow_view_sync_vxy_from_global(view);
 }
 
 void
@@ -2121,6 +2120,13 @@ cow_view_sync_shade(struct cow_view *view)
 	view_place_for_shade_edge(view, direction, &full, width, height);
 	view->shade_offset_x = view->x - x;
 	view->shade_offset_y = view->y - y;
+	/* Keep the desktop position when a page change has not rendered yet.
+	 * Only the decoration's displacement belongs in the saved position.
+	 */
+	if (view->output != NULL && view->desk != NULL) {
+		view->vx += view->x - old_x;
+		view->vy += view->y - old_y;
+	}
 	if (view->x != old_x || view->y != old_y) {
 		view->dec.dirty = true;
 		cow_update_request(COW_UPDATE_MANAGE | COW_UPDATE_STATUS);
@@ -2169,6 +2175,7 @@ cow_view_shade(struct cow_view *view, int direction)
 		    &shaded_ch);
 		view_place_for_shade_edge(view, direction, &old_fb, shaded_cw,
 		    shaded_ch);
+		cow_view_sync_vxy_from_global(view);
 	}
 
 	/* Clip the window content to 1x1 pixel so it's effectively
@@ -2225,6 +2232,7 @@ cow_view_unshade(struct cow_view *view)
 		cow_view_sync_vxy_from_global(view);
 	} else {
 		view_place_for_shade_edge(view, direction, &old_fb, sw, sh);
+		cow_view_sync_vxy_from_global(view);
 	}
 
 	/* Disable clipping (0 width/height = disabled per protocol). */
