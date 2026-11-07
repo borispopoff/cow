@@ -1158,11 +1158,14 @@ cow_titlebar_render_horizontal(const struct cow_titlebar_render_ctx *ctx)
 		struct cow_pixbuf p = {
 			.pixels	   = pixels,
 			.stride_px = stride_px,
-			.width	   = INT_MAX,
-			.height	   = INT_MAX,
+			.width	   = ctx->frame_w,
+			.height	   = ctx->frame_h,
 		};
-		cow_draw_relieve_rect(&p, tb_x, tb_y, tb_w, tb_h, 2, px_hi,
-		    px_hi, px_hi, px_hi);
+		/* Relief includes its right and bottom endpoints. Keep them
+		 * inside the strip, including the temporary rotation buffer.
+		 */
+		cow_draw_relieve_rect(&p, tb_x, tb_y, tb_w - 1, tb_h - 1, 2,
+		    px_hi, px_hi, px_hi, px_hi);
 	}
 }
 
