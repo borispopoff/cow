@@ -721,6 +721,29 @@ cow_pointer_op_start_resize_warped(struct cow_seat *seat,
 	    warp_y);
 }
 
+/* A partially scrolled first page still has desktop space to its left
+ * and above it. Use viewport pixels rather than rounded page numbers.
+ */
+static unsigned
+drag_scrollable_edges(const struct cow_output *output)
+{
+	const struct cow_desk *desk = output->current_desk;
+	if (desk == NULL)
+		return 0;
+	int	 cols = cow_config->page_cols;
+	int	 rows = cow_config->page_rows;
+	unsigned mask = 0;
+	if (cols > 1 && desk->page_vx > 0)
+		mask |= COW_PAN_EDGE_BIT(COW_PAN_LEFT);
+	if (cols > 1 && desk->page_vx < (int64_t)(cols - 1) * output->width)
+		mask |= COW_PAN_EDGE_BIT(COW_PAN_RIGHT);
+	if (rows > 1 && desk->page_vy > 0)
+		mask |= COW_PAN_EDGE_BIT(COW_PAN_TOP);
+	if (rows > 1 && desk->page_vy < (int64_t)(rows - 1) * output->height)
+		mask |= COW_PAN_EDGE_BIT(COW_PAN_BOTTOM);
+	return mask;
+}
+
 /*
  * Constrain (*new_x, *new_y) so the dragged view's frame doesn't slide off
  * the output edge when no further page exists in the direction of travel.
@@ -732,14 +755,10 @@ clamp_drag_to_output(const struct cow_view *view,
 	if (output == NULL || cow_config == NULL)
 		return;
 
-	int cols    = cow_config->page_cols;
-	int rows    = cow_config->page_rows;
-	int cur_col = cow_page_col(output);
-	int cur_row = cow_page_row(output);
-	int ox	    = output->x;
-	int oy	    = output->y;
-	int ow	    = output->width;
-	int oh	    = output->height;
+	int ox = output->x;
+	int oy = output->y;
+	int ow = output->width;
+	int oh = output->height;
 	int frame_w, frame_h, content_x, content_y;
 	pointer_op_frame_geometry(view, &frame_w, &frame_h, &content_x,
 	    &content_y);
@@ -747,7 +766,7 @@ clamp_drag_to_output(const struct cow_view *view,
 	struct cow_box nfb = cow_view_frame_box_at(view, *new_x, *new_y);
 	struct cow_box cfb = cow_view_frame_box(view);
 
-	unsigned mask	    = cow_pan_edge_mask(cur_col, cur_row, cols, rows);
+	unsigned mask	    = drag_scrollable_edges(output);
 	bool	 can_left   = (mask & COW_PAN_EDGE_BIT(COW_PAN_LEFT)) != 0;
 	bool	 can_right  = (mask & COW_PAN_EDGE_BIT(COW_PAN_RIGHT)) != 0;
 	bool	 can_top    = (mask & COW_PAN_EDGE_BIT(COW_PAN_TOP)) != 0;
@@ -778,10 +797,6 @@ clamp_drag_to_all_outputs(const struct cow_view *view,
 	if (current == NULL || cow_config == NULL)
 		return;
 
-	int cols    = cow_config->page_cols;
-	int rows    = cow_config->page_rows;
-	int cur_col = cow_page_col(current);
-	int cur_row = cow_page_row(current);
 	struct cow_box bounds;
 	if (!cow_outputs_box(&bounds))
 		return;
@@ -793,7 +808,7 @@ clamp_drag_to_all_outputs(const struct cow_view *view,
 	struct cow_box nfb = cow_view_frame_box_at(view, *new_x, *new_y);
 	struct cow_box cfb = cow_view_frame_box(view);
 
-	unsigned mask	    = cow_pan_edge_mask(cur_col, cur_row, cols, rows);
+	unsigned mask	    = drag_scrollable_edges(current);
 	bool	 can_left   = (mask & COW_PAN_EDGE_BIT(COW_PAN_LEFT)) != 0;
 	bool	 can_right  = (mask & COW_PAN_EDGE_BIT(COW_PAN_RIGHT)) != 0;
 	bool	 can_top    = (mask & COW_PAN_EDGE_BIT(COW_PAN_TOP)) != 0;
