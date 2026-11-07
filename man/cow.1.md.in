@@ -2486,7 +2486,7 @@ feel of a window. All of these can be used with **decor -d**.
 | **titlebar.squeeze.width** | integer (pixels) | Width of the squeezed titlebar when *titlebar.squeeze* is *fixed*. Default: *300*. |
 | **titlebar.squeeze.offset** | integer (pixels; may be negative) | Nudge applied after *justify*. Positive values move right on horizontal titlebars, up on left-side titlebars and down on right-side titlebars. Default: *0*. |
 | **titlebar.squeeze.min\_width** | integer (pixels) | Minimum width for *natural* mode (floor applied after measurement). Default: *80*. |
-| **title\_format** | string | Controls the display title used in the titlebar. Default is: '\[%t\] %n' Supported escapes are **%n** for the raw window title, **%t** for **cow**'s unique short window id, **%I** for the full window id, **%c** for app\_id, and **%%** for a literal percent. The default is **\[%t\] %n**. |
+| **title\_format** | string | Controls the display title used in the titlebar. Supported escapes are **%n** for the raw window title, **%t** for **cow**'s unique short window id, **%I** for the full window id, **%c** for app\_id, and **%%** for a literal percent. The default is **\[%t\] %n**. |
 
 Text alignment and squeeze placement do not reverse for right-to-left
 titles. Arabic, Hebrew and mixed-direction text retain their normal
