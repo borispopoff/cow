@@ -497,6 +497,7 @@ foreach name, replacement : {
     'stack-order': '',
     'style-state': '',
     'snap-target': 'src/pointer_op.c',
+    'move-page': 'src/pointer_op.c',
     'arguments': 'src/arguments.c',
     'config-layers': '',
     'exec-reload': 'src/command.c',
