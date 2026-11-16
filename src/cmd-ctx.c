@@ -121,10 +121,10 @@ resolve_window(const char *spec, struct cow_output *output,
     struct cow_desk *desk, char **cause)
 {
 	if (spec == NULL || *spec == '\0')
-		return cow_wm.focused_view;
+		return cow_wm_effective_focus();
 
 	if (strcmp(spec, "@focused") == 0)
-		return cow_wm.focused_view;
+		return cow_wm_effective_focus();
 
 	/*
 	 * cow_wm.views is wl_list_init'd by cow_wm_init, which runs
@@ -140,7 +140,7 @@ resolve_window(const char *spec, struct cow_output *output,
 	}
 
 	if (strcmp(spec, "@next") == 0 || strcmp(spec, "@prev") == 0) {
-		struct cow_view *focused = cow_wm.focused_view;
+		struct cow_view *focused = cow_wm_effective_focus();
 		if (focused == NULL || wl_list_empty(&cow_wm.views))
 			return NULL;
 		struct cow_view *v = cow_view_walk(focused,
@@ -256,7 +256,7 @@ cmd_ctx_parse(const char *spec, struct cmd_ctx *ctx, char **cause)
 		ctx->output = cow_wm.current_output;
 		if (ctx->output != NULL)
 			ctx->desk = ctx->output->current_desk;
-		ctx->window = cow_wm.focused_view;
+		ctx->window = cow_wm_effective_focus();
 		return true;
 	}
 
@@ -358,7 +358,8 @@ cmd_ctx_target_window(struct cmd_q *cmdq)
 {
 	if (cmdq->target.window != NULL)
 		return cmdq->target.window;
-	return cow_wm.focused_view;
+	/* Focus changes are deferred until the next manage sequence. */
+	return cow_wm_effective_focus();
 }
 
 struct cow_output *

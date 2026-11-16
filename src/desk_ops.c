@@ -187,18 +187,31 @@ switch_output_desk(struct cow_output *output, uint8_t desk_nr)
 			view->dec.dirty = true;
 	}
 
-	/* Clear focused view if it is no longer visible on this output. */
-	if (cow_wm.focused_view != NULL &&
-	    !cow_view_visible(cow_wm.focused_view, output)) {
-		cow_wm_set_focused_view(NULL);
-		struct cow_seat *seat;
-		wl_list_for_each(seat, &cow_wm.seats, wm_link)
-		{
-			if (seat->focused_view != NULL &&
-			    !cow_view_visible(seat->focused_view, output))
-				seat->focused_view = NULL;
+	/* Clear focus on windows hidden by this switch, including River's
+	 * keyboard focus. Commands may run outside a manage sequence, so the
+	 * protocol request must wait for the next one.
+	 */
+	struct cow_seat *seat;
+	wl_list_for_each(seat, &cow_wm.seats, wm_link)
+	{
+		if (seat->focused_view != NULL &&
+		    seat->focused_view->output == output &&
+		    !cow_view_visible(seat->focused_view, output)) {
+			seat->focused_view = NULL;
+			seat->pending_clear_focus = true;
 		}
+		if (seat->sloppy_focus_view != NULL &&
+		    seat->sloppy_focus_view->output == output)
+			seat->sloppy_focus_view = NULL;
 	}
+	if (cow_wm.pending_focus != NULL &&
+	    cow_wm.pending_focus->output == output &&
+	    !cow_view_visible(cow_wm.pending_focus, output))
+		cow_wm.pending_focus = NULL;
+	if (cow_wm.focused_view != NULL &&
+	    cow_wm.focused_view->output == output &&
+	    !cow_view_visible(cow_wm.focused_view, output))
+		cow_wm_set_focused_view(NULL);
 
 	cow_rule_fire(COW_RULE_ON_NEW_DESK, NULL, output->current_desk, output);
 	cow_rule_fire(COW_RULE_ON_DESK, NULL, output->current_desk, output);

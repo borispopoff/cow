@@ -635,7 +635,7 @@ are literal and must be specified:
 
   - **\#***id* - match by River identifier
 
-  - **@focused** - the currently focused window (default)
+  - **@focused** - the focused window, including a pending focus change (default)
 
   - **@next** - next window in stacking order
 
@@ -2461,7 +2461,7 @@ feel of a window. All of these can be used with **decor -d**.
 | **Key** | **Values** | **Description** |
 |:---|:---|:---|
 | **border.style** | *fvwm* \| *mwm* \| *none* | Border rendering style. Default: *none*. |
-| **focus** | *sloppy* \| *click* | Focus model. Default: *click*. |
+| **focus** | *sloppy* \| *click* | Focus model. *sloppy* follows pointer entry caused by movement, ignoring CoW pointer warps and restacking under a stationary pointer. Leave and re-enter the exposed window to focus it. If a desk switch hides the focused window, focus follows the window exposed under the pointer. Default: *click*. |
 | **clamp\_mode** | *output* \| *all\_outputs* \| *none* | Constrain interactive window movement to the output under the pointer, the bounding rectangle containing *all\_outputs*, or no boundary. Gaps between outputs are traversable with *all\_outputs*. This setting does not affect edge snapping. Default: *output*. |
 | **geometry\_window** | *both* \| *move* \| *resize* \| *none* | Show the geometry overlay while interactively moving or resizing windows. Default: *both*. |
 | **placement** | *cascade* \| *undermouse* \| *centre* \| *center* \| *empty* | New window placement. *empty* chooses the first available position in top-to-bottom, left-to-right order and falls back to *cascade* if the full frame cannot fit without overlapping a visible window. Default: *cascade*. |

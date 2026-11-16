@@ -87,6 +87,7 @@ seat_handle_pointer_leave(void *data, __unused struct river_seat_v1 *river_seat)
 	struct cow_seat *seat	   = data;
 	struct cow_view *view	   = seat->pointer_entered_view;
 	seat->pointer_entered_view = NULL;
+	seat->sloppy_focus_view = NULL;
 	if (view != NULL && seat->binding_context_view == view)
 		cow_keybinding_set_context(seat, 0, NULL);
 	cow_pointer_cursor_clear();
@@ -206,6 +207,8 @@ seat_handle_pointer_position(void *data,
 {
 	struct cow_seat *seat = data;
 
+	seat->sloppy_pointer_moved |= !seat->has_pointer_position ||
+	    seat->pointer_x != x || seat->pointer_y != y;
 	seat->pointer_x		   = x;
 	seat->pointer_y		   = y;
 	seat->has_pointer_position = true;
@@ -341,7 +344,9 @@ cow_seat_focus_view(struct cow_seat *seat, struct cow_view *view)
 		seat->previous_focused_view = seat->focused_view;
 	seat->focused_view  = view;
 	cow_wm_set_focused_view(view);
-	view->needs_raise   = cow_config->raise_on_focus;
+	/* Focusing must not cancel an explicit raise queued by a command. */
+	if (cow_config->raise_on_focus)
+		view->needs_raise = true;
 
 	/* Update current output to follow focus */
 	if (view->output != NULL)
@@ -367,7 +372,6 @@ cow_seat_focus_view_no_raise(struct cow_seat *seat, struct cow_view *view)
 		seat->previous_focused_view = seat->focused_view;
 	seat->focused_view  = view;
 	cow_wm_set_focused_view(view);
-	view->needs_raise   = false;
 
 	if (view->output != NULL)
 		cow_output_set_current(view->output);

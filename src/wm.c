@@ -985,7 +985,21 @@ manage_interacted_view(struct cow_seat *seat)
 static void
 manage_sloppy_focus(struct cow_seat *seat)
 {
-	if (seat->sloppy_focus_view != NULL && !seat->sloppy_focus_view->closed &&
+	/* River sends enter/leave before the position for the same update.
+	 * Decide here, once both have arrived. A stationary pointer exposed
+	 * by restacking, or an enter caused by our warp, must not steal focus.
+	 * Moving within that window does not generate another enter; normal
+	 * sloppy focus resumes when the pointer leaves and enters again.
+	 * If a desk switch cleared focus, accept the new desk's pointer enter
+	 * without requiring movement.
+	 */
+	if ((seat->sloppy_pointer_moved || seat->focused_view == NULL) &&
+	    !seat->sloppy_ignore_warp &&
+	    cow_wm.pending_focus == NULL && !cow_wm.pending_warp &&
+	    seat->sloppy_focus_view != NULL && !seat->sloppy_focus_view->closed &&
+	    seat->sloppy_focus_view->output != NULL &&
+	    cow_view_visible(seat->sloppy_focus_view,
+		seat->sloppy_focus_view->output) &&
 	    seat->sloppy_focus_view != seat->focused_view) {
 		struct cow_view *view = seat->sloppy_focus_view;
 		river_seat_v1_focus_window(seat->river_seat,
@@ -998,6 +1012,8 @@ manage_sloppy_focus(struct cow_seat *seat)
 		cow_update_request(COW_UPDATE_STATUS);
 	}
 	seat->sloppy_focus_view = NULL;
+	seat->sloppy_pointer_moved = false;
+	seat->sloppy_ignore_warp = false;
 }
 
 static void
@@ -1216,6 +1232,14 @@ manage_apply_dimension_bounds(struct cow_view *view)
 static void
 manage_apply_focus(void)
 {
+	struct cow_seat *seat;
+	wl_list_for_each(seat, &cow_wm.seats, wm_link) {
+		if (!seat->pending_clear_focus)
+			continue;
+		seat->pending_clear_focus = false;
+		if (seat->focused_view == NULL)
+			river_seat_v1_clear_focus(seat->river_seat);
+	}
 	cow_menu_apply_focus_restore();
 	manage_apply_pending_focus();
 	manage_apply_needs_focus();
@@ -1321,11 +1345,17 @@ manage_apply_warp(void)
 	struct cow_seat *seat;
 	wl_list_for_each(seat, &cow_wm.seats, wm_link)
 	{
+		seat->sloppy_ignore_warp = !seat->has_pointer_position ||
+		    seat->pointer_x != cow_wm.warp_x ||
+		    seat->pointer_y != cow_wm.warp_y;
+		seat->sloppy_focus_view = NULL;
 		river_seat_v1_pointer_warp(seat->river_seat, cow_wm.warp_x,
 		    cow_wm.warp_y);
 		break;
 	}
 	cow_wm.pending_warp = false;
+	/* Consume suppression even if the compositor clamps the warp. */
+	cow_update_request(COW_UPDATE_MANAGE);
 }
 
 static void
