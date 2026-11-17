@@ -32,7 +32,7 @@ menu_row_height(const struct cow_menu_item *it, int text_h,
 {
 	switch (it->type) {
 	case COW_MENU_ITEM_SEPARATOR:
-		return (2);
+		return (st->separator_width);
 	case COW_MENU_ITEM_TITLE:
 	case COW_MENU_ITEM_ACCEPT:
 	case COW_MENU_ITEM_NORMAL:
@@ -256,13 +256,32 @@ fill_style_rect(struct cow_pixbuf *buf, int x, int y, int w, int h,
 
 static void
 draw_submenu_arrow(struct cow_pixbuf *buf, int x, int y, int size,
-    bool depressed)
+    bool depressed, const struct cow_menu_style *st, const float fg[4])
 {
 	if (buf == NULL || buf->pixels == NULL)
 		return;
 	if (depressed) {
 		x++;
 		y++;
+	}
+
+	if (st->popup_solid || st->popup_colour[3] > 0.0f) {
+		uint32_t colour = px(st->popup_colour[3] > 0.0f ?
+		    st->popup_colour : fg);
+		if (st->popup_solid) {
+			for (int i = 0; i <= size; i++)
+				cow_draw_vline(buf, x + i, y - size + i,
+				    y + size - i, colour);
+		} else {
+			cow_draw_vline(buf, x, y - size, y + size, colour);
+			for (int i = 0; i <= size; i++) {
+				cow_draw_hline(buf, x + i, x + i,
+				    y - size + i, colour);
+				cow_draw_hline(buf, x + i, x + i,
+				    y + size - i, colour);
+			}
+		}
+		return;
 	}
 
 	uint32_t fill = 0;
@@ -402,9 +421,9 @@ menu_render_popup(struct cow_menu_popup *p)
 
 		switch (it->type) {
 		case COW_MENU_ITEM_SEPARATOR: {
-			cow_draw_hline(&buf, x + 2, x + innerw - 3, y, sh_px);
-			cow_draw_hline(&buf, x + 2, x + innerw - 3, y + 1,
-			    hl_px);
+			int inset = st->separator_short ? innerw / 4 : 2;
+			cow_draw_fill_rect(&buf, x + inset, y,
+			    innerw - inset * 2, st->separator_width, sep_px);
 			break;
 		}
 		case COW_MENU_ITEM_TITLE:
@@ -458,9 +477,14 @@ menu_render_popup(struct cow_menu_popup *p)
 		case COW_MENU_ITEM_NORMAL:
 		default: {
 			bool hovered = (idx == p->selected);
+			const float *fg = hovered && st->selection_fg[3] > 0.0f ?
+			    st->selection_fg : st->fg;
 			bool open_child = (hovered && it->is_popup &&
 			    p->child != NULL);
 			if (hovered) {
+				if (st->selection_bg[3] > 0.0f)
+					cow_draw_fill_rect(&buf, x, y, innerw, rh,
+					    px(st->selection_bg));
 				if (st->selection_relief ==
 				    COW_MENU_SELECTION_RELIEF_RAISED) {
 					cow_draw_relieve_rect(&buf, x, y,
@@ -471,7 +495,7 @@ menu_render_popup(struct cow_menu_popup *p)
 					cow_draw_relieve_rect(&buf, x, y,
 					    innerw - 1, rh - 1, 2,
 					    sh_px, sh_px, hl_px, hl_px);
-				} else {
+				} else if (st->selection_bg[3] == 0.0f) {
 					cow_draw_fill_rect(&buf, x, y, innerw, rh,
 					    hl_px);
 				}
@@ -491,7 +515,7 @@ menu_render_popup(struct cow_menu_popup *p)
 				    p->checked[source];
 				menu_draw_checkbox(&buf, x + st->padding_x,
 				    y + (rh - MENU_CHECK_SIZE) / 2, checked,
-				    px(st->fg));
+				    px(fg));
 			}
 			if (it->icon != NULL && st->icon_size > 0)
 				menu_item_draw_icon(cs, it,
@@ -503,14 +527,14 @@ menu_render_popup(struct cow_menu_popup *p)
 			menu_label_resolve(p->def, it, label, sizeof(label),
 			    &underline);
 			render_text(cs, label_x, y, label_w, rh,
-			    label, underline, st->fg, st, false, 0);
+			    label, underline, fg, st, false, 0);
 
 			if (it->is_popup) {
 				int cy = y + rh / 2;
 				int cx = x + innerw - MENU_ARROW_GUTTER / 2 -
 				    ARROW_SIZE / 2;
 				draw_submenu_arrow(&buf, cx, cy, ARROW_SIZE,
-				    open_child);
+				    open_child, st, fg);
 			}
 			break;
 		}

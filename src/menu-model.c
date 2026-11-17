@@ -33,6 +33,12 @@ cow_menu_style_default(struct cow_menu_style *s)
 {
 	if (s == NULL)
 		return;
+	memset(s->selection_bg, 0, sizeof(s->selection_bg));
+	memset(s->selection_fg, 0, sizeof(s->selection_fg));
+	memset(s->popup_colour, 0, sizeof(s->popup_colour));
+	s->popup_solid = false;
+	s->separator_short = false;
+	s->separator_width = 2;
 	cow_colour_convert(s->bg, 0xbebebe);
 	s->fg[0]	= 0.00f;
 	s->fg[1]	= 0.00f;
@@ -104,6 +110,12 @@ cow_menu_style_resolve(const struct cow_menu *menu, struct cow_menu_style *out)
 			memcpy(&out->member, &menu->style.member,                    \
 			    sizeof(out->member));                                    \
 	} while (0)
+	APPLY(COW_MENU_STYLE_SELECTION_BG, selection_bg);
+	APPLY(COW_MENU_STYLE_SELECTION_FG, selection_fg);
+	APPLY(COW_MENU_STYLE_POPUP_COLOUR, popup_colour);
+	APPLY(COW_MENU_STYLE_POPUP_SOLID, popup_solid);
+	APPLY(COW_MENU_STYLE_SEPARATOR_SHORT, separator_short);
+	APPLY(COW_MENU_STYLE_SEPARATOR_WIDTH, separator_width);
 	APPLY(COW_MENU_STYLE_BG, bg);
 	APPLY(COW_MENU_STYLE_FG, fg);
 	APPLY(COW_MENU_STYLE_TITLE_BG, title_bg);

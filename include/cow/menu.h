@@ -42,6 +42,12 @@ enum cow_menu_relief {
 
 struct cow_menu_style {
 	uint32_t default_fields; /* Properties supplied by shipped defaults. */
+	float selection_bg[4]; /* zero alpha keeps automatic styling */
+	float selection_fg[4]; /* zero alpha follows item foreground */
+	float popup_colour[4]; /* zero alpha keeps automatic styling */
+	bool popup_solid;
+	bool separator_short;
+	int separator_width; /* regular separator thickness (px) */
 	float bg[4];	    /* background colour */
 	float fg[4];	    /* item text colour */
 	float title_bg[4];  /* title item background */
@@ -91,6 +97,12 @@ enum cow_menu_style_field {
 	COW_MENU_STYLE_SIDE_IMAGE	 = 1u << 20,
 	COW_MENU_STYLE_SIDE_WIDTH	 = 1u << 21,
 	COW_MENU_STYLE_DISABLED	 = 1u << 22,
+	COW_MENU_STYLE_SELECTION_BG = 1u << 23,
+	COW_MENU_STYLE_SELECTION_FG = 1u << 24,
+	COW_MENU_STYLE_POPUP_COLOUR = 1u << 25,
+	COW_MENU_STYLE_POPUP_SOLID = 1u << 26,
+	COW_MENU_STYLE_SEPARATOR_SHORT = 1u << 27,
+	COW_MENU_STYLE_SEPARATOR_WIDTH = 1u << 28,
 };
 
 enum cow_menu_item_type {

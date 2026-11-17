@@ -3374,7 +3374,13 @@ The table below shows the possible values:
 | **title.bg** | 0xbebebe |
 | **title.bg.gradient** | none |
 | **title.fg** | near-black |
-| **separator** | mid-grey (title underline colour) |
+| **separator** | mid-grey (title underlines and regular separators) |
+| **separator.short** | false (use **true** for a separator half the menu content width, centred horizontally) |
+| **separator.width** | 2 (regular separator thickness in pixels, from 1 to 20; title underline thickness is unchanged) |
+| **selection.bg** | none (selected item background; **none** keeps the existing background or flat highlight) |
+| **selection.fg** | none (selected item text and checkbox colour; **none** follows **fg**) |
+| **popup.solid** | false (use **true** for a filled submenu triangle) |
+| **popup.colour** | none (submenu triangle colour; **none** uses relief shading for outlines or the item's foreground for solid triangles) |
 | **disabled** | mid-grey (disabled menu item colour) |
 | **border.colour** | 0x000000 (solid outer border colour) |
 | **border.width** | 2 (outer border thickness) |
@@ -3397,6 +3403,23 @@ colour. This also applies to per-menu background overrides, including very
 light and very dark colours; no **selection.relief** setting is required to
 enable it. The **sunken** selection applies the darker colour for top/left and
 the lighter one for bottom/right.
+
+Selection colours work with every **selection.relief** setting. Use **none**
+for a flat coloured selection, or keep **raised** or **sunken** to draw relief
+around it. For example:
+
+    menu-style selection.bg 0x204a87
+    menu-style selection.fg 0xffffff
+    menu-style selection.relief none
+    menu-style popup.solid true
+    menu-style popup.colour 0xffcc66
+    menu-style separator 0x808080
+    menu-style separator.short true
+    menu-style separator.width 1
+
+These settings also accept **-m NAME** for a named menu and **-m NAME -r KEY**
+to remove a named override. Set a selection or popup colour to **none** to
+restore its automatic colour.
 
 The flat outer menu border is a solid **border.colour**. Raised and sunken
 borders derive light and dark edges from **border.colour**.

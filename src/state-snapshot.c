@@ -548,6 +548,21 @@ menu_style_snapshot(const struct cow_menu *menu)
 	rec_set_colour(record, "title_bg", style.title_bg);
 	rec_set_colour(record, "title_fg", style.title_fg);
 	rec_set_colour(record, "separator", style.separator);
+	if (style.selection_bg[3] == 0.0f)
+		rec_set_string(record, "selection_bg", "none");
+	else
+		rec_set_colour(record, "selection_bg", style.selection_bg);
+	if (style.selection_fg[3] == 0.0f)
+		rec_set_string(record, "selection_fg", "none");
+	else
+		rec_set_colour(record, "selection_fg", style.selection_fg);
+	if (style.popup_colour[3] == 0.0f)
+		rec_set_string(record, "popup_colour", "none");
+	else
+		rec_set_colour(record, "popup_colour", style.popup_colour);
+	rec_set_bool(record, "popup_solid", style.popup_solid);
+	rec_set_bool(record, "separator_short", style.separator_short);
+	rec_set_number(record, "separator_width", style.separator_width);
 	rec_set_colour(record, "disabled", style.disabled);
 	rec_set_colour(record, "border", style.border);
 	gradient = gradient_snapshot(&style.bg_gradient);

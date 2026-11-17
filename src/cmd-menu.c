@@ -382,6 +382,18 @@ struct cmd_entry cmd_menu_show_entry = {
 static uint32_t
 menu_style_field(const char *key)
 {
+	if (strcmp(key, "selection.bg") == 0)
+		return (COW_MENU_STYLE_SELECTION_BG);
+	if (strcmp(key, "selection.fg") == 0)
+		return (COW_MENU_STYLE_SELECTION_FG);
+	if (strcmp(key, "popup.colour") == 0)
+		return (COW_MENU_STYLE_POPUP_COLOUR);
+	if (strcmp(key, "popup.solid") == 0)
+		return (COW_MENU_STYLE_POPUP_SOLID);
+	if (strcmp(key, "separator.short") == 0)
+		return (COW_MENU_STYLE_SEPARATOR_SHORT);
+	if (strcmp(key, "separator.width") == 0)
+		return (COW_MENU_STYLE_SEPARATOR_WIDTH);
 	if (strcmp(key, "bg") == 0)
 		return (COW_MENU_STYLE_BG);
 	if (strcmp(key, "fg") == 0)
@@ -434,7 +446,8 @@ menu_style_field(const char *key)
 static bool
 menu_style_field_changes_geometry(uint32_t field)
 {
-	return (field == COW_MENU_STYLE_BORDER_WIDTH ||
+	return (field == COW_MENU_STYLE_SEPARATOR_WIDTH ||
+	    field == COW_MENU_STYLE_BORDER_WIDTH ||
 	    field == COW_MENU_STYLE_PADDING_X ||
 	    field == COW_MENU_STYLE_PADDING_Y ||
 	    field == COW_MENU_STYLE_ICON_SIZE ||
@@ -646,6 +659,9 @@ cmd_menu_style_exec(struct cmd *self, struct cmd_q *cmdq)
 		const char *name;
 		float	   *ptr;
 	} colours[] = {
+		{ "selection.bg", st->selection_bg },
+		{ "selection.fg", st->selection_fg },
+		{ "popup.colour", st->popup_colour },
 		{ "bg", st->bg },
 		{ "fg", st->fg },
 		{ "title.bg", st->title_bg },
@@ -658,7 +674,10 @@ cmd_menu_style_exec(struct cmd *self, struct cmd_q *cmdq)
 	};
 	for (int i = 0; colours[i].name != NULL; i++) {
 		if (strcmp(key, colours[i].name) == 0) {
-			if (strcmp(key, "side.colour") == 0 &&
+			if ((strcmp(key, "side.colour") == 0 ||
+			    strcmp(key, "selection.bg") == 0 ||
+			    strcmp(key, "selection.fg") == 0 ||
+			    strcmp(key, "popup.colour") == 0) &&
 			    strcmp(val, "none") == 0)
 				memset(colours[i].ptr, 0,
 				    sizeof(st->side_colour));
@@ -691,6 +710,7 @@ cmd_menu_style_exec(struct cmd *self, struct cmd_q *cmdq)
 		long long  lo;
 		long long  hi;
 	} ints[] = {
+		{ "separator.width", &st->separator_width, 1, 20 },
 		{ "border.width", &st->border_width, 0, 20 },
 		{ "padding.x", &st->padding_x, 0, 100 },
 		{ "padding.y", &st->padding_y, 0, 100 },
@@ -708,7 +728,9 @@ cmd_menu_style_exec(struct cmd *self, struct cmd_q *cmdq)
 		}
 	}
 
-	if (strcmp(key, "automatic.hotkeys") == 0) {
+	if (strcmp(key, "automatic.hotkeys") == 0 ||
+	    strcmp(key, "popup.solid") == 0 ||
+	    strcmp(key, "separator.short") == 0) {
 		bool enabled;
 		if (!cmd_parse_bool(val, &enabled)) {
 			cmdq_error(cmdq,
@@ -716,7 +738,12 @@ cmd_menu_style_exec(struct cmd *self, struct cmd_q *cmdq)
 			ret = CMD_RETURN_ERROR;
 			goto out;
 		}
-		st->automatic_hotkeys = enabled;
+		if (strcmp(key, "popup.solid") == 0)
+			st->popup_solid = enabled;
+		else if (strcmp(key, "separator.short") == 0)
+			st->separator_short = enabled;
+		else
+			st->automatic_hotkeys = enabled;
 		goto out;
 	}
 
