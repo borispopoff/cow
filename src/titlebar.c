@@ -716,8 +716,8 @@ draw_titlebar_button(uint32_t *pixels, int stride_px,
 	}
 
 	if (button->image != NULL) {
-		cow_image_render_rect(button->image, strip, bx + 2, by + 2,
-		    btn_s - 4, btn_s - 4);
+		cow_image_render_rect_colour(button->image, strip, bx + 2, by + 2,
+		    btn_s - 4, btn_s - 4, colours[COW_VECTOR_FG]);
 		return;
 	}
 

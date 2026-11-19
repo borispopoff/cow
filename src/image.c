@@ -23,6 +23,7 @@
 
 #include "cow/memory.h"
 #include "xpm.h"
+#include "xbm.h"
 
 #define NANOSVG_IMPLEMENTATION
 #include "nanosvg.h"
@@ -36,6 +37,7 @@ enum cow_image_type {
 	COW_IMAGE_PNG,
 	COW_IMAGE_SVG,
 	COW_IMAGE_XPM,
+	COW_IMAGE_XBM,
 };
 
 static enum cow_image_type
@@ -51,6 +53,8 @@ image_type(const char *path)
 		return COW_IMAGE_SVG;
 	if (strcasecmp(dot, ".xpm") == 0)
 		return COW_IMAGE_XPM;
+	if (strcasecmp(dot, ".xbm") == 0)
+		return COW_IMAGE_XBM;
 	return COW_IMAGE_NONE;
 }
 
@@ -107,6 +111,15 @@ image_info(const char *path, int *width, int *height, char **cause)
 		nsvgDelete(svg);
 		break;
 	}
+	case COW_IMAGE_XBM: {
+		struct cow_xbm_image xbm;
+		if (!cow_xbm_load(path, &xbm, cause))
+			return (false);
+		w = xbm.width;
+		h = xbm.height;
+		cow_xbm_free(&xbm);
+		break;
+	}
 	case COW_IMAGE_XPM: {
 		struct cow_xpm_image xpm;
 		if (!cow_xpm_load(path, &xpm, cause))
@@ -118,7 +131,7 @@ image_info(const char *path, int *width, int *height, char **cause)
 	}
 	default:
 		if (cause != NULL)
-			xasprintf(cause, "%s: expected .png, .svg, or .xpm", path);
+			xasprintf(cause, "%s: expected .png, .svg, .xpm, or .xbm", path);
 		return (false);
 	}
 
@@ -292,6 +305,52 @@ render_xpm(const char *path, struct cow_pixbuf *dst, int x, int y, int w,
 	return visible;
 }
 
+static bool
+render_xbm(const char *path, struct cow_pixbuf *dst, int x, int y, int w,
+    int h, uint32_t colour, bool tiled)
+{
+	struct cow_xbm_image xbm;
+	if (!cow_xbm_load(path, &xbm, NULL))
+		return (false);
+
+	unsigned int alpha = colour >> 24;
+	unsigned char rgba[4] = { 0, 0, 0, alpha };
+	if (alpha != 0) {
+		rgba[0] = ((colour >> 16) & 255) * 255 / alpha;
+		rgba[1] = ((colour >> 8) & 255) * 255 / alpha;
+		rgba[2] = (colour & 255) * 255 / alpha;
+	}
+	int stride = (xbm.width + 7) / 8;
+	bool visible = false;
+	/* Nearest-neighbour scaling keeps monochrome glyphs crisp. */
+	for (int dy = 0; dy < h; dy++) {
+		int sy = tiled ? dy % xbm.height :
+		    (int)((int64_t)dy * xbm.height / h);
+		for (int dx = 0; dx < w; dx++) {
+			int sx = tiled ? dx % xbm.width :
+			    (int)((int64_t)dx * xbm.width / w);
+			if ((xbm.bits[sy * stride + sx / 8] &
+			    (1u << (sx % 8))) == 0)
+				continue;
+			blend_rgba(dst, x + dx, y + dy, rgba);
+			visible = true;
+		}
+	}
+	cow_xbm_free(&xbm);
+	return (visible);
+}
+
+bool
+cow_image_render_rect_colour(const char *path, struct cow_pixbuf *dst,
+    int x, int y, int w, int h, uint32_t colour)
+{
+	if (path == NULL || dst == NULL || w <= 0 || h <= 0)
+		return (false);
+	if (image_type(path) == COW_IMAGE_XBM)
+		return (render_xbm(path, dst, x, y, w, h, colour, false));
+	return (cow_image_render_rect(path, dst, x, y, w, h));
+}
+
 bool
 cow_image_render_rect(const char *path, struct cow_pixbuf *dst, int x, int y,
     int w, int h)
@@ -304,6 +363,8 @@ cow_image_render_rect(const char *path, struct cow_pixbuf *dst, int x, int y,
 		return render_png(path, dst, x, y, w, h);
 	case COW_IMAGE_SVG:
 		return render_svg(path, dst, x, y, w, h);
+	case COW_IMAGE_XBM:
+		return render_xbm(path, dst, x, y, w, h, 0xff000000, false);
 	case COW_IMAGE_XPM:
 		return render_xpm(path, dst, x, y, w, h);
 	default:
@@ -353,6 +414,10 @@ cow_image_render_tiled(const char *path, struct cow_pixbuf *dst)
 		nsvgDelete(svg);
 		break;
 	}
+	case COW_IMAGE_XBM:
+		(void)render_xbm(path, dst, 0, 0, dst->width, dst->height,
+		    0xff000000, true);
+		break;
 	case COW_IMAGE_XPM: {
 		struct cow_xpm_image xpm;
 		if (cow_xpm_load(path, &xpm, NULL)) {

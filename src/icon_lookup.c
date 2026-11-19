@@ -39,7 +39,7 @@ supported_image_path(const char *path)
 
 	return dot != NULL &&
 	    (strcasecmp(dot, ".png") == 0 || strcasecmp(dot, ".svg") == 0 ||
-	    strcasecmp(dot, ".xpm") == 0);
+	    strcasecmp(dot, ".xpm") == 0 || strcasecmp(dot, ".xbm") == 0);
 }
 
 static bool
@@ -127,7 +127,7 @@ icon_theme_search(const char *data_dir, const char *name, int wanted,
 	if (best->path != NULL)
 		return;
 
-	const char *extensions[] = { ".png", ".svg", ".xpm" };
+	const char *extensions[] = { ".png", ".svg", ".xpm", ".xbm" };
 	for (size_t i = 0; i < sizeof(extensions) / sizeof(extensions[0]); i++) {
 		if (snprintf(path, sizeof(path), "%s/pixmaps/%s%s", data_dir,
 			name, extensions[i]) >= (int)sizeof(path))

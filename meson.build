@@ -442,6 +442,7 @@ support_graphics = static_library('cow-support-graphics',
     'src/image.c',
     'src/image_cache.c',
     'src/xpm.c',
+    'src/xbm.c',
     include_directories: include_dirs,
     dependencies: [support_base_dep, wayland_client, pangocairo, cairo],
 )

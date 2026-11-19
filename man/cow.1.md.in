@@ -2476,7 +2476,7 @@ feel of a window. All of these can be used with **decor -d**.
 | **titlebar.inactive\_title\_justify** | *left* \| *centre* \| *center* \| *right* | Alignment of the title text when the window is unfocused. Default: *centre*. |
 | **titlebar.button\_style** | *inherit* \| *fvwm* \| *mwm* \| *none* | Rendering style for the title area and its buttons. *inherit* uses **border.style**, preserving the traditional coupled appearance. *none* draws the title area and buttons without relief. Default: *inherit*. |
 | **titlebar.button.N.vector** | vector string | Geometry of titlebar button *N*, where *N* is 0 to 9. Odd buttons are placed on the left; even buttons are placed on the right, with button 0 nearest the right edge. Use *none* to hide a button slot unless it has an image configured. |
-| **titlebar.button.N.image** | PNG, SVG, or XPM image | Image drawn inside titlebar button *N* instead of its vector glyph. |
+| **titlebar.button.N.image** | PNG, SVG, XPM, or XBM image | Image drawn inside titlebar button *N* instead of its vector glyph. XBM uses the button foreground colour. Use *none* to return to the vector. |
 | **titlebar.button.N.active\_relief** | *raised* \| *flat* \| *sunken* | Relief of button *N* when the window is focused. |
 | **titlebar.button.N.inactive\_relief** | *raised* \| *flat* \| *sunken* | Relief of button *N* when the window is unfocused. |
 | **titlebar.button.N.active\_colour** | hexadecimal RGB or RGBA | Background of button *N* when the window is focused. If unset, the focused titlebar background is used. |
@@ -2487,6 +2487,24 @@ feel of a window. All of these can be used with **decor -d**.
 | **titlebar.squeeze.offset** | integer (pixels; may be negative) | Nudge applied after *justify*. Positive values move right on horizontal titlebars, up on left-side titlebars and down on right-side titlebars. Default: *0*. |
 | **titlebar.squeeze.min\_width** | integer (pixels) | Minimum width for *natural* mode (floor applied after measurement). Default: *80*. |
 | **title\_format** | string | Controls the display title used in the titlebar. Supported escapes are **%n** for the raw window title, **%t** for **cow**'s unique short window id, **%I** for the full window id, **%c** for app\_id, and **%%** for a literal percent. The default is **\[%t\] %n**. |
+
+X11 XBM button images use the focused or unfocused titlebar foreground
+(**titlebar.fg_active** or **titlebar.fg_inactive**), including any
+**titlebar.button.N.active_fg** or **titlebar.button.N.inactive_fg** override.
+Set bits draw the foreground; unset bits leave the button background visible.
+Bitmaps are scaled to the same inset as other button images, without smoothing.
+PNG, SVG and XPM images retain their own colours.
+
+    decor -d default titlebar.button.0.image ~/.config/cow/icons/close.xbm
+    decor -d default titlebar.button.0.active_fg 0xffffff
+    decor -d default titlebar.button.0.inactive_fg 0x808080
+    decor -a default
+
+The supported XBM format is an X11 **char** or **unsigned char** array with
+**_width** and **_height** definitions. Hotspots are ignored. Dimensions are
+limited to 4096 pixels per side; old X10 **short** arrays are not supported.
+Outside titlebar buttons, XBM images are rendered in black with a transparent
+background.
 
 Text alignment and squeeze placement do not reverse for right-to-left
 titles. Arabic, Hebrew and mixed-direction text retain their normal
