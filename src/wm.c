@@ -985,16 +985,11 @@ manage_interacted_view(struct cow_seat *seat)
 static void
 manage_sloppy_focus(struct cow_seat *seat)
 {
-	/* River sends enter/leave before the position for the same update.
-	 * Decide here, once both have arrived. A stationary pointer exposed
-	 * by restacking, or an enter caused by our warp, must not steal focus.
-	 * Moving within that window does not generate another enter; normal
-	 * sloppy focus resumes when the pointer leaves and enters again.
-	 * If a desk switch cleared focus, accept the new desk's pointer enter
-	 * without requiring movement.
+	/* Ordinary pointer enters also follow windows exposed by lowering or
+	 * desk switching. Only suppress enters caused by our pointer warp, or
+	 * those competing with an explicit focus request in this update.
 	 */
-	if ((seat->sloppy_pointer_moved || seat->focused_view == NULL) &&
-	    !seat->sloppy_ignore_warp &&
+	if (!seat->sloppy_ignore_warp &&
 	    cow_wm.pending_focus == NULL && !cow_wm.pending_warp &&
 	    seat->sloppy_focus_view != NULL && !seat->sloppy_focus_view->closed &&
 	    seat->sloppy_focus_view->output != NULL &&
@@ -1012,7 +1007,6 @@ manage_sloppy_focus(struct cow_seat *seat)
 		cow_update_request(COW_UPDATE_STATUS);
 	}
 	seat->sloppy_focus_view = NULL;
-	seat->sloppy_pointer_moved = false;
 	seat->sloppy_ignore_warp = false;
 }
 

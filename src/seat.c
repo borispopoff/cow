@@ -207,8 +207,6 @@ seat_handle_pointer_position(void *data,
 {
 	struct cow_seat *seat = data;
 
-	seat->sloppy_pointer_moved |= !seat->has_pointer_position ||
-	    seat->pointer_x != x || seat->pointer_y != y;
 	seat->pointer_x		   = x;
 	seat->pointer_y		   = y;
 	seat->has_pointer_position = true;

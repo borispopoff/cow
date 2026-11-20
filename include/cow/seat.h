@@ -89,7 +89,6 @@ struct cow_seat {
 
 	/* Pending sloppy focus (set on pointer_enter, applied in manage) */
 	struct cow_view *sloppy_focus_view;
-	bool sloppy_pointer_moved;
 	bool sloppy_ignore_warp;
 
 	/* Double-click detection for decoration bindings. */
