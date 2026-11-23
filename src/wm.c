@@ -46,6 +46,7 @@
 #include "cow/keyboard_layout.h"
 #include "cow/virtual_keyboard.h"
 #include "cow/desk_ops.h"
+#include "cow/workspace.h"
 #include "cow/output.h"
 #include "cow/pan_frames.h"
 #include "cow/pick.h"
@@ -320,7 +321,8 @@ static void
 registry_global(__unused void *data, struct wl_registry *registry,
     uint32_t name, const char *interface, uint32_t version)
 {
-	if (cow_virtual_keyboard_bind(registry, name, interface))
+	if (cow_workspace_bind(registry, name, interface) ||
+	    cow_virtual_keyboard_bind(registry, name, interface))
 		return;
 	if (strcmp(interface, river_window_manager_v1_interface.name) == 0) {
 		cow_wm.manager = wl_registry_bind(registry, name,
@@ -410,6 +412,7 @@ registry_global_remove(__unused void *data,
     __unused struct wl_registry *registry, uint32_t name)
 {
 	cow_virtual_keyboard_remove(name);
+	cow_workspace_remove(name);
 }
 
 static const struct wl_registry_listener registry_listener = {
@@ -457,6 +460,7 @@ handle_wm_manage_start(__unused void *data,
 	cow_wm.sequence = COW_WM_SEQUENCE_MANAGE;
 
 	manage_destroy_removed();
+	cow_workspace_apply_requests();
 	cow_virtual_keyboard_prepare();
 	manage_tick_outputs();
 	cow_container_manage_windows();
@@ -486,6 +490,7 @@ handle_wm_manage_start(__unused void *data,
 	cow_keyboard_layout_reconcile_focus();
 	manage_apply_warp();
 
+	cow_workspace_sync();
 	cow_virtual_keyboard_manage_finish();
 	river_window_manager_v1_manage_finish(manager);
 	cow_wm.sequence = COW_WM_SEQUENCE_NONE;
@@ -1774,6 +1779,7 @@ cow_wm_fini(void)
 
 	cow_status_fini();
 	cow_keyboard_layout_fini();
+	cow_workspace_fini();
 	cow_virtual_keyboard_fini();
 	cow_ipc_fini();
 	xfree(cow_ipc.config_path);

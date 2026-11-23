@@ -14,6 +14,7 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 #include "cow/output.h"
+#include "cow/workspace.h"
 #include "cow/log.h"
 
 #include <stdint.h>
@@ -685,6 +686,7 @@ cow_output_destroy(struct cow_output *output)
 	/* Detach views before freeing this output's desk set. */
 	output_migrate_views(output, output_find_migration_target(output));
 
+	cow_workspace_output_destroy(output);
 	cow_pointer_input_forget_output(output);
 	pan_frames_destroy_output(output);
 	cow_layer_shell_fini_output(output);

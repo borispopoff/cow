@@ -3732,6 +3732,10 @@ The minimum number of desks can be set with *desks.count*. Note that it is
 possible with the **desk-name** command to name desks greater than
 *desks.count* number, and that this will effectively create this desk.
 
+Compatible Wayland panels and pagers can display desks and switch between
+those desks when supported by River. Pages within a desk are not separate
+workspaces.
+
 ## Desktop / Page Settings
 
 The following options can be used with the **set** command to change the
