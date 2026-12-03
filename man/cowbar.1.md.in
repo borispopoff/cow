@@ -24,6 +24,10 @@ With no options, the full snapshot is relayed verbatim. The **-o** option
 filters snapshots to a single named output. The **-f** option extracts a single
 field from each snapshot.
 
+For **-w desks** and **-f desks**, **cowbar** uses Wayland workspace data
+when available, supplemented by CoW's status socket for counts and colours.
+Otherwise, it uses CoW's status socket alone.
+
 **cowbar** retries the socket connection up to 30 times (once per second),
 allowing it to be started concurrently with **cow** during session
 initialisation without requiring ordering guarantees.
@@ -49,7 +53,9 @@ initialisation without requiring ordering guarantees.
 
   - **desks** -- emit desk state for the selected output (or the first
     output if **-o** is not given). The emitted object contains *desks*,
-    *current\_desk*, and *output* keys.
+    *current\_desk*, *output*, and *workspace\_source* keys. The source is
+    **ext-workspace-v1** or **cow-status**. Wayland desks also include
+    *id* and *protocol\_state*.
   - **focused** -- emit the focused window object on each update. The
     object includes *display\_title*, which is already formatted by
     **cow**(1)'s *title\_format* setting.
@@ -151,7 +157,7 @@ providing the active layout.
 
 **-f desks** output:
 
-    {"desks": [...], "current_desk": 1, "output": "DP-1"}
+    {"desks": [...], "current_desk": 1, "output": "DP-1", "workspace_source": "ext-workspace-v1"}
 
 **-f focused** output:
 

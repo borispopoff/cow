@@ -51,6 +51,7 @@
 #include "cow/module_output.h"
 #include "cow/attrs.h"
 #include "cow/util.h"
+#include "workspaces.h"
 
 #define PROG "cowbar"
 #define MAX_CONFIG_FIELDS 16
@@ -727,6 +728,11 @@ process_state(const char *line, const char *waybar_mod,
 	if (state == NULL)
 		return false;
 
+	bool protocol = false;
+	if ((waybar_mod != NULL && strcmp(waybar_mod, "desks") == 0) ||
+	    (field != NULL && strcmp(field, "desks") == 0))
+		protocol = workspaces_apply(state);
+
 	if (waybar_mod != NULL) {
 		if (strcmp(waybar_mod, "desks") == 0) {
 			cJSON *out = find_output(state, output_filter);
@@ -754,6 +760,8 @@ process_state(const char *line, const char *waybar_mod,
 			cJSON *cur = cJSON_GetObjectItem(out, "current_desk");
 			if (desks != NULL) {
 				cJSON *result = cJSON_CreateObject();
+				cJSON_AddStringToObject(result, "workspace_source",
+				    protocol ? "ext-workspace-v1" : "cow-status");
 				cJSON_AddItemReferenceToObject(result, "desks", desks);
 				if (cur != NULL)
 					cJSON_AddItemReferenceToObject(result,
@@ -893,6 +901,8 @@ main(int argc, char *argv[])
 	}
 	char *last_line = NULL;
 	char *last_language = NULL;
+	bool use_workspaces = (waybar_mod != NULL && strcmp(waybar_mod, "desks") == 0) ||
+	    (field != NULL && strcmp(field, "desks") == 0);
 	for (;;) {
 		if (sockfd < 0) {
 			sockfd = cow_module_status_connect_quiet(PROG);
@@ -907,14 +917,29 @@ main(int argc, char *argv[])
 		struct pollfd fds[] = {
 			{ .fd = sockfd, .events = POLLIN },
 			{ .fd = reload_pipe[0], .events = POLLIN },
+			{ .fd = -1 },
 		};
+		if (use_workspaces) {
+			workspaces_poll(&fds[2]);
+			if (workspaces_changed() && last_line != NULL)
+				process_state(last_line, waybar_mod, output_filter,
+				    field, show_names, &last_language);
+		}
 		int ready;
 		do {
-			ready = poll(fds, 2, sockfd < 0 ? 1000 : -1);
+			ready = poll(fds, 3,
+			    sockfd < 0 || (use_workspaces && fds[2].fd < 0) ? 1000 : -1);
 		} while (ready < 0 && errno == EINTR);
 		if (ready < 0) {
 			fprintf(stderr, "%s: poll: %s\n", PROG, strerror(errno));
 			break;
+		}
+
+		if (use_workspaces) {
+			workspaces_dispatch(fds[2].revents);
+			if (workspaces_changed() && last_line != NULL)
+				process_state(last_line, waybar_mod, output_filter,
+				    field, show_names, &last_language);
 		}
 
 		if (fds[1].revents & POLLIN) {
@@ -987,6 +1012,7 @@ main(int argc, char *argv[])
 		}
 	}
 
+	workspaces_finish();
 	free(last_line);
 	free(line);
 	cJSON_free(last_language);
